@@ -13,6 +13,7 @@ He knows what you did. He wrote it down.
 ![Genre: souls-like](https://img.shields.io/badge/genre-souls--like-8b1e1e)
 ![Cookies left out: 0](https://img.shields.io/badge/cookies_left_out-0-b8860b)
 
+### [⬇ Download for Windows](https://github.com/BMKoscak/santa/releases/latest/download/SaintNicholas-windows.zip)
 
 [Trailer](#trailer) · [Play it](#how-to-play) · [Controls](#controls) · [The boss](#meet-your-boss) · [His List](#he-really-does-keep-a-list) · [FAQ](#faq)
 
@@ -75,7 +76,15 @@ The game watches how you fight and writes down up to **24 habits**, naughty and 
 
 ## How to play
 
-There's no installer yet, so you run it from the Godot editor. It takes a couple of minutes.
+### Windows download
+
+1. **[Download the game for Windows](https://github.com/BMKoscak/santa/releases/latest/download/SaintNicholas-windows.zip)** (132 MB, free).
+2. Unzip it and run `SaintNicholas.exe`. There's nothing to install.
+3. Good luck.
+
+The first start can sit on the Godot logo for 10 to 20 seconds. Windows may show a "Windows protected your PC" message because the game isn't signed. If you downloaded it from this page, choose **More info**, then **Run anyway**.
+
+### Run it from source
 
 1. Install [Godot 4.8](https://godotengine.org/download) (the standard version).
 2. Get the game:
@@ -84,7 +93,7 @@ There's no installer yet, so you run it from the Godot editor. It takes a couple
    ```
    Or use the green **Code** button, then **Download ZIP**.
 3. In Godot, choose **Import**, pick `project.godot`, and wait for the first import to finish.
-4. Press <kbd>F5</kbd>. Good luck.
+4. Press <kbd>F5</kbd>.
 
 **System notes:** developed and tested only on Windows 10 with an RTX 3060 Ti, where the fight averages 75 fps or more at 1080p. It uses Godot's Forward+ renderer, so you need a graphics card with Direct3D 12 or Vulkan support.
 
@@ -105,6 +114,7 @@ There's no installer yet, so you run it from the Godot editor. It takes a couple
 | His List | <kbd>L</kbd> | D-pad up |
 | Skip cutscene | <kbd>Space</kbd> | A |
 | Practice menu | <kbd>F1</kbd> | Back |
+| Free the mouse | <kbd>Esc</kbd> | – |
 
 **Stuck?** The practice menu can make you invincible or freeze him in place. He'll still judge you.
 
