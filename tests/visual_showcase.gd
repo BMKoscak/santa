@@ -4,7 +4,7 @@ extends SceneTree
 ## Run WITHOUT --headless at 1600x900 so full lighting, PBR GLBs, shaders,
 ## bloom, volumetric fog, GPU particles, post-FX shockwaves, and HUD render.
 
-const OUT_DIR := "C:/Users/kBen/.gemini/antigravity/brain/1b855c82-0151-4b08-a76b-edd31e202660"
+const OUT_DIR := "user://showcase"
 const MAIN_SCENE_PATH := "res://scenes/main.tscn"
 
 var main_node: Node3D

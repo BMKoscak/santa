@@ -18,7 +18,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter
 
-ROOT = Path(r"c:\Users\kBen\Documents\santa")
+ROOT = Path(__file__).resolve().parent.parent
 PBR_DIR = ROOT / "assets" / "pbr" / "world"
 PROPS_DIR = ROOT / "assets" / "props"
 UA = "Mozilla/5.0 (compatible; SantaCathedralAssetFetcher/1.0)"

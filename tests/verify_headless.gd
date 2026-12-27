@@ -2,7 +2,7 @@ extends SceneTree
 
 # Headless verification suite for "Saint Nicholas, Lord of Ash & Frost"
 # Run with:
-#   Godot_v4.8-stable_win64.exe --headless --path c:\Users\kBen\Documents\santa --script res://tests/verify_headless.gd
+#   Godot_v4.8-stable_win64.exe --headless --path . --script res://tests/verify_headless.gd
 
 const EXPECTED_GLBS := [
 	"res://assets/models/santa_boss.glb",
