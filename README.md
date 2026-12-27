@@ -6,20 +6,25 @@
 
 He knows what you did. He wrote it down.
 
-<a href="https://github.com/BMKoscak/santa/blob/main/docs/trailer.mp4"><img src="docs/hero.jpg" alt="Title screen of Saint Nicholas, Lord of Ash and Frost, a souls-like Christmas boss fight game: a gothic cathedral under the northern lights" width="100%"></a>
+<a href="#trailer"><img src="docs/hero.jpg" alt="Title screen of Saint Nicholas, Lord of Ash and Frost, a souls-like Christmas boss fight game: a gothic cathedral under the northern lights" width="100%"></a>
 
 [![Made with Godot 4.8](https://img.shields.io/badge/Godot-4.8-478cbf?logo=godotengine&logoColor=white)](https://godotengine.org)
 ![GDScript](https://img.shields.io/badge/code-GDScript-355570)
 ![Genre: souls-like](https://img.shields.io/badge/genre-souls--like-8b1e1e)
 ![Cookies left out: 0](https://img.shields.io/badge/cookies_left_out-0-b8860b)
 
-### [▶ Watch the trailer (55 seconds, sound on)](https://github.com/BMKoscak/santa/blob/main/docs/trailer.mp4)
 
-[Play it](#how-to-play) · [Controls](#controls) · [The boss](#meet-your-boss) · [His List](#he-really-does-keep-a-list) · [FAQ](#faq)
+[Trailer](#trailer) · [Play it](#how-to-play) · [Controls](#controls) · [The boss](#meet-your-boss) · [His List](#he-really-does-keep-a-list) · [FAQ](#faq)
 
 </div>
 
 ---
+
+## Trailer
+
+55 seconds. Sound on.
+
+https://github.com/user-attachments/assets/5def7c5d-4c89-458d-a33e-c20b4bf95a8e
 
 <img src="docs/preview.gif" alt="Gameplay: Santa sweeps a candy-cane halberd at a knight, slams down ice spikes, a snowman is destroyed and coal rains from the sky" width="100%">
 
