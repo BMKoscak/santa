@@ -19,6 +19,7 @@ const MIN_PITCH: float = -0.92
 const MAX_PITCH: float = 0.52
 const MOUSE_SENSITIVITY: float = 0.0026
 const STICK_SENSITIVITY: float = 2.6
+const HELP_TURN_SPEED: float = 1.7 # camera help: how fast sidestepping swings the view
 
 var _target: Node3D = null
 var _lock_target: Node3D = null
@@ -130,11 +131,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	var bus := _get_game_bus()
 	var menu_open: bool = bus != null and bool(bus.is_input_locked())
 
-	if event.is_action_pressed("ui_cancel_mouse"):
-		if _is_interactive_display():
-			Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-		return
-
 	if menu_open:
 		return
 
@@ -144,8 +140,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		if not is_instance_valid(_lock_target):
-			_yaw -= event.relative.x * MOUSE_SENSITIVITY
-			_pitch = clampf(_pitch - event.relative.y * MOUSE_SENSITIVITY, MIN_PITCH, MAX_PITCH)
+			_yaw -= event.relative.x * MOUSE_SENSITIVITY * GameSettings.mouse_speed
+			_pitch = clampf(_pitch - event.relative.y * MOUSE_SENSITIVITY * GameSettings.mouse_speed, MIN_PITCH, MAX_PITCH)
 
 
 func _process(delta: float) -> void:
@@ -176,6 +172,9 @@ func _handle_right_stick(delta: float) -> void:
 		return
 	if is_instance_valid(_lock_target):
 		return
+
+	if GameSettings.camera_help:
+		_yaw -= Input.get_axis("move_left", "move_right") * HELP_TURN_SPEED * delta
 
 	var rx := Input.get_joy_axis(0, JOY_AXIS_RIGHT_X)
 	var ry := Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y)
@@ -264,9 +263,9 @@ func _update_shake_and_fov(delta: float) -> void:
 
 
 func _on_camera_juice_requested(trauma: float, _hitstop_sec: float, shockwave_strength: float, _chromatic_strength: float, world_origin: Vector3) -> void:
-	_trauma = clampf(_trauma + trauma * 0.95, 0.0, 1.0)
+	_trauma = clampf(_trauma + trauma * 0.95 * GameSettings.shake, 0.0, 1.0)
 	if shockwave_strength > 0.15 or trauma >= 0.45:
-		_fov_punch = maxf(_fov_punch, clampf(shockwave_strength * 7.5 + trauma * 3.5, 0.0, 10.5))
+		_fov_punch = maxf(_fov_punch, clampf(shockwave_strength * 7.5 + trauma * 3.5, 0.0, 10.5) * GameSettings.shake)
 
 	if _camera != null and world_origin != Vector3.ZERO:
 		var to_origin := world_origin - _camera.global_position

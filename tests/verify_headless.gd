@@ -21,6 +21,7 @@ const REQUIRED_SYSTEMS := [
 	"SantaBoss",
 	"SoulsHud",
 	"PracticeMenu",
+	"PauseMenu",
 ]
 
 var _passed: int = 0

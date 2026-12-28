@@ -234,17 +234,26 @@ func _connect_signals() -> void:
 		bus.telegraph_requested.connect(_on_telegraph_requested)
 
 
+const HITSTOP_SCALE := 0.04
+var _set_speed := 1.0 # the player's chosen game speed, as last applied
+
+
 func _process(delta: float) -> void:
 	var now_usec := Time.get_ticks_usec()
 	var real_dt := clampf(float(now_usec - _last_usec) / 1_000_000.0, 0.0, 0.1)
 	_last_usec = now_usec
 
 	if _hitstop_active and now_usec >= _hitstop_end_usec:
-		Engine.time_scale = 1.0
 		_hitstop_active = false
+	if not _hitstop_active:
+		var speed := 1.0 if GameBus.cinematic_active else GameSettings.game_speed
+		if speed != _set_speed or Engine.time_scale == HITSTOP_SCALE:
+			Engine.time_scale = speed
+			_set_speed = speed
 
 	_update_post_fx(real_dt)
-	_update_telegraphs(delta)
+	if not get_tree().paused:
+		_update_telegraphs(delta)
 
 
 func _update_post_fx(real_dt: float) -> void:
@@ -306,7 +315,7 @@ func _trigger_hitstop(duration_sec: float) -> void:
 	if not _hitstop_active or end_usec > _hitstop_end_usec:
 		_hitstop_end_usec = end_usec
 	_hitstop_active = true
-	Engine.time_scale = 0.04
+	Engine.time_scale = HITSTOP_SCALE
 
 
 func trigger_test_shockwave(world_pos: Vector3, strength: float = 0.9) -> void:
@@ -336,7 +345,7 @@ func clear_all_vfx() -> void:
 		_post_fx_mat.set_shader_parameter("ring_glow", 0.0)
 
 	if _hitstop_active:
-		Engine.time_scale = 1.0
+		Engine.time_scale = _set_speed
 		_hitstop_active = false
 		_hitstop_end_usec = 0
 

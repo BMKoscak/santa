@@ -2,6 +2,7 @@ extends Node3D
 
 const BOSS_INTRO_DURATION: float = 1.8
 const PLAYER_RESPAWN_DELAY: float = 3.2
+const PAUSE_MENU := preload("res://scripts/ui/pause_menu.gd")
 const CUTSCENES := preload("res://scripts/cinematic/cutscenes.gd")
 const HITBOX_REFRESH_INTERVAL: float = 0.25
 
@@ -15,6 +16,7 @@ var boss: Node3D = null
 var souls_hud: CanvasLayer = null
 var practice_menu: CanvasLayer = null
 var cutscenes: Node = null
+var pause_menu: CanvasLayer = null
 
 var _intro_token: int = 0
 var _respawn_token: int = 0
@@ -23,8 +25,12 @@ var _hitbox_meshes_active: bool = false
 
 
 func _ready() -> void:
+	if GameBus.cinematics_enabled: # tests and the trailer always run on the defaults
+		GameSettings.load_file()
 	InputConfig.ensure_actions()
 	_instantiate_subsystems()
+	GameSettings.apply_volume()
+	GameSettings.apply_window(get_window())
 	_connect_bus_signals()
 	_enter_initial_state()
 
@@ -68,6 +74,10 @@ func _instantiate_subsystems() -> void:
 	cutscenes.name = "Cutscenes"
 	add_child(cutscenes)
 	cutscenes.call("setup", player, boss, souls_hud)
+	pause_menu = PAUSE_MENU.new()
+	pause_menu.name = "PauseMenu"
+	add_child(pause_menu)
+	pause_menu.call("setup", souls_hud, practice_menu)
 
 
 func _spawn_script(path: String, node_name: String) -> Node:
@@ -156,7 +166,7 @@ func _on_fog_gate_traversed() -> void:
 	if boss != null and boss.has_method("activate_boss"):
 		boss.call("activate_boss", player)
 
-	get_tree().create_timer(BOSS_INTRO_DURATION).timeout.connect(func() -> void:
+	get_tree().create_timer(BOSS_INTRO_DURATION, false).timeout.connect(func() -> void:
 		if not is_inside_tree():
 			return
 		if my_token != _intro_token:
@@ -197,11 +207,11 @@ func _on_player_died() -> void:
 	GameBus.set_encounter_state("PLAYER_DEAD")
 	GameBus.music_state_requested.emit("DEATH")
 	GameBus.banner_requested.emit("death", "YOU DIED", "")
-	get_tree().create_timer(0.9).timeout.connect(func() -> void: GameBus.voice_requested.emit("santa_naughty"))
+	get_tree().create_timer(0.9, false).timeout.connect(func() -> void: GameBus.voice_requested.emit("santa_naughty"))
 	GameBus.interact_prompt_changed.emit(false, "")
 	_clear_lock_on()
 
-	get_tree().create_timer(PLAYER_RESPAWN_DELAY).timeout.connect(func() -> void:
+	get_tree().create_timer(PLAYER_RESPAWN_DELAY, false).timeout.connect(func() -> void:
 		if not is_inside_tree():
 			return
 		if my_token != _respawn_token:

@@ -2,7 +2,7 @@ class_name PracticeMenu
 extends CanvasLayer
 
 ## Sleek dark-fantasy Practice / Boss Training overlay for "Saint Nicholas, Lord of Ash & Frost".
-## Toggled via F1 / Joy Back (toggle_practice) or dismissed via Escape (ui_cancel_mouse).
+## Toggled via F1 / Joy Back (toggle_practice) or dismissed via Escape (pause_menu).
 
 const COL_BG := Color(0.051, 0.055, 0.071, 0.90)          # #0D0E12E6
 const COL_GOLD := Color(0.722, 0.596, 0.353, 1.0)         # #B8985A
@@ -126,7 +126,7 @@ func _build_ui() -> void:
 
 	# Close footer
 	var close_btn := Button.new()
-	close_btn.text = "Close  [F1 / Esc]"
+	close_btn.text = "Close  [F1 or menu key]"
 	close_btn.custom_minimum_size = Vector2(0, 30)
 	_style_button(close_btn, Color(0.55, 0.52, 0.46, 0.65))
 	close_btn.pressed.connect(func() -> void: set_open(false))
@@ -136,7 +136,7 @@ func _build_ui() -> void:
 func _add_toggle(parent: VBoxContainer, label_text: String, setting_name: String) -> void:
 	var cb := CheckBox.new()
 	cb.text = label_text
-	cb.focus_mode = Control.FOCUS_NONE
+	cb.focus_mode = Control.FOCUS_ALL
 	cb.add_theme_font_override("font", _font_sans)
 	cb.add_theme_font_size_override("font_size", 13)
 	cb.add_theme_color_override("font_color", COL_TEXT)
@@ -148,10 +148,12 @@ func _add_toggle(parent: VBoxContainer, label_text: String, setting_name: String
 	cb.add_theme_stylebox_override("normal", empty)
 	cb.add_theme_stylebox_override("hover", empty)
 	cb.add_theme_stylebox_override("pressed", empty)
-	cb.add_theme_stylebox_override("focus", empty)
+	cb.add_theme_stylebox_override("focus", _make_box(Color(COL_GOLD, 0.16), COL_GOLD_BRIGHT, 1, 2))
 	cb.add_theme_constant_override("h_separation", 8)
 
+	cb.set_meta("label", label_text)
 	cb.toggled.connect(func(enabled: bool) -> void:
+		_show_state(cb)
 		_on_toggle_changed(setting_name, enabled)
 	)
 	parent.add_child(cb)
@@ -162,7 +164,7 @@ func _add_action_button(parent: VBoxContainer, label_text: String, command: Stri
 	var btn := Button.new()
 	btn.text = label_text
 	btn.custom_minimum_size = Vector2(0, 33)
-	btn.focus_mode = Control.FOCUS_NONE
+	btn.focus_mode = Control.FOCUS_ALL
 	btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_style_button(btn, accent)
 	btn.pressed.connect(func() -> void:
@@ -228,8 +230,10 @@ func _input(event: InputEvent) -> void:
 	if event.is_action_pressed("toggle_practice") and not event.is_echo() and not GameBus.cinematic_active:
 		set_open(not _open)
 		get_viewport().set_input_as_handled()
-	elif _open and event.is_action_pressed("ui_cancel_mouse") and not event.is_echo():
+	elif _open and event.is_action_pressed("pause_menu") and not event.is_echo():
 		set_open(false)
+		get_viewport().set_input_as_handled()
+	elif _open and MenuKeys.handle(event, get_viewport()):
 		get_viewport().set_input_as_handled()
 
 
@@ -240,6 +244,7 @@ func set_open(open: bool) -> void:
 		_root.visible = open
 	if open:
 		_sync_from_bus()
+		(_checkboxes["god_mode"] as CheckBox).grab_focus()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	else:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
@@ -260,6 +265,11 @@ func _set_cb_silent(setting_name: String, val: bool) -> void:
 	if _checkboxes.has(setting_name):
 		var cb: CheckBox = _checkboxes[setting_name]
 		cb.set_pressed_no_signal(val)
+		_show_state(cb)
+
+
+func _show_state(cb: CheckBox) -> void:
+	cb.text = "%s:  %s" % [cb.get_meta("label"), "ON" if cb.button_pressed else "off"]
 
 
 func _on_toggle_changed(setting_name: String, enabled: bool) -> void:

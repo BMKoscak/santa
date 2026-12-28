@@ -107,7 +107,7 @@ func _build_title() -> void:
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	v.offset_top = -330
-	v.offset_bottom = -70
+	v.offset_bottom = -44
 	v.alignment = BoxContainer.ALIGNMENT_CENTER
 	v.add_theme_constant_override("separation", 14)
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -124,6 +124,7 @@ func _build_title() -> void:
 	v.add_child(gap)
 	_press = _label("Press any key", _italic, 20, Color(0.92, 0.90, 0.84))
 	v.add_child(_press)
+	v.add_child(_label("[Esc]  Options and one-handed controls", _serif, 16, Color(0.85, 0.76, 0.56)))
 
 
 func show_title() -> void:
@@ -245,7 +246,7 @@ func show_gift(report: Dictionary) -> void:
 	_set_gift_rows([
 		_label("He had this with him, all night.", _italic, 32, Color(0.96, 0.93, 0.86)),
 		_rule(420, GOLD),
-		_label("[Enter]  Open it", _serif, 19, GOLD),
+		_label("[Space]  Open it", _serif, 19, GOLD),
 	])
 	_gift.visible = true
 	_gift.modulate.a = 0.0
@@ -282,7 +283,7 @@ func advance_gift() -> void:
 	for e: Dictionary in entries.slice(maxi(0, entries.size() - 8)):
 		rows.append(_label(e["text"], _italic, 17, Color(0.80, 0.84, 0.86) if e["nice"] else Color(0.86, 0.50, 0.46)))
 	rows.append(_label("%s   ·   %d of %d habits" % [report["verdict"], entries.size(), int(report["habit_count"])], _tracked, 16, GOLD))
-	rows.append(_label("[Enter]  Merry Christmas", _serif, 18, Color(0.85, 0.82, 0.74)))
+	rows.append(_label("[Space]  Merry Christmas", _serif, 18, Color(0.85, 0.82, 0.74)))
 	_set_gift_rows(rows)
 
 

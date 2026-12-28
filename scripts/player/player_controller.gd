@@ -187,6 +187,8 @@ var _heal_applied: bool = false
 
 var _camera_rig: Node3D = null
 var _lock_target: Node3D = null
+var _auto_lock: bool = true # camera help may lock on; off once the player lets go by hand
+var _guard_latched: bool = false # tap-to-guard is holding the guard up
 var _hurtbox: Area3D = null
 
 var _visual_root: Node3D = null
@@ -595,6 +597,7 @@ func _physics_process(delta: float) -> void:
 
 	if not menu_open and _state != State.DEAD:
 		_poll_inputs()
+		_help_lock_on(bus)
 
 	_update_stamina_regen(delta)
 	_update_state(delta, menu_open)
@@ -607,16 +610,34 @@ func _physics_process(delta: float) -> void:
 func _poll_inputs() -> void:
 	if Input.is_action_just_pressed("lock_on"):
 		toggle_lock_on()
+		_auto_lock = is_instance_valid(_lock_target)
 
 	for action_name in ["dodge", "parry_guard", "light_attack", "heavy_attack", "weapon_art", "heal_flask"]:
 		if Input.is_action_just_pressed(action_name):
+			if GameSettings.guard_toggle:
+				var lowering: bool = action_name == "parry_guard" and _guard_latched and _state == State.PARRY_GUARD
+				_guard_latched = action_name == "parry_guard" and not lowering
+				if lowering:
+					continue
 			_buffered_action = action_name
 			_buffer_timer = INPUT_BUFFER_WINDOW
 			if _state == State.LIGHT_COMBO and action_name == "light_attack":
 				_combo_queued = true
 
 	if _state == State.PARRY_GUARD:
-		_parry_holding = Input.is_action_pressed("parry_guard")
+		_parry_holding = _is_guard_held()
+
+
+func _is_guard_held() -> bool:
+	return _guard_latched if GameSettings.guard_toggle else Input.is_action_pressed("parry_guard")
+
+
+## Camera help: keeps the boss locked on during the fight, so nobody needs a mouse to face him.
+func _help_lock_on(bus: Node) -> void:
+	if bus == null or bus.encounter_state != "FIGHTING":
+		_auto_lock = true
+	elif GameSettings.camera_help and _auto_lock and not is_instance_valid(_lock_target):
+		toggle_lock_on()
 
 
 func _update_stamina_regen(delta: float) -> void:
@@ -933,13 +954,13 @@ func _enter_parry_guard() -> void:
 	_state = State.PARRY_GUARD
 	_state_time = 0.0
 	_parry_elapsed = 0.0
-	_parry_holding = Input.is_action_pressed("parry_guard")
+	_parry_holding = _is_guard_held()
 	set_visual_weapon_trail(false, TRAIL_DEFAULT)
 
 
 func _tick_parry_guard(delta: float, menu_open: bool) -> void:
 	_parry_elapsed += delta
-	_parry_holding = (not menu_open) and Input.is_action_pressed("parry_guard")
+	_parry_holding = (not menu_open) and _is_guard_held()
 
 	var move_dir := Vector3.ZERO if menu_open else _get_camera_relative_move_dir()
 	var walk_spd := 2.6

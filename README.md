@@ -15,7 +15,7 @@ He knows what you did. He wrote it down.
 
 ### [⬇ Download for Windows](https://github.com/BMKoscak/santa/releases/latest/download/SaintNicholas-windows.zip)
 
-[Trailer](#trailer) · [Play it](#how-to-play) · [Controls](#controls) · [The boss](#meet-your-boss) · [His List](#he-really-does-keep-a-list) · [FAQ](#faq)
+[Trailer](#trailer) · [Play it](#how-to-play) · [Controls](#controls) · [One hand](#play-with-one-hand) · [The boss](#meet-your-boss) · [His List](#he-really-does-keep-a-list) · [FAQ](#faq)
 
 </div>
 
@@ -37,6 +37,7 @@ On the longest night of the year, the bells did not ring. You are a very small k
 
 - **One boss, three phases, twelve attacks.** Frost first, then fire, then paperwork.
 - **An arena that takes damage.** Pillars shatter, icicles fall, light strings snap, braziers go out and the snow keeps your footprints.
+- **Playable with one hand.** Left or right, on the keyboard alone, with no mouse.
 - **You can cut his beard.** Lock by lock. He notices.
 - **Real cutscenes, voices and music**, with a different score for each phase.
 - **Almost everything is procedural.** The characters, animation, arena and effects are built in GDScript and shaders.
@@ -112,9 +113,43 @@ The first start can sit on the Godot logo for 10 to 20 seconds. Windows may show
 | Lock on | <kbd>Tab</kbd> | Right stick click |
 | Interact | <kbd>E</kbd> | A |
 | His List | <kbd>L</kbd> | D-pad up |
+| Menu | <kbd>Esc</kbd> | Start |
+| Fullscreen | <kbd>F11</kbd> | – |
 | Skip cutscene | <kbd>Space</kbd> | A |
 | Practice menu | <kbd>F1</kbd> | Back |
-| Free the mouse | <kbd>Esc</kbd> | – |
+
+Every keyboard key can be changed in the menu, under **Change keys**.
+
+### Play with one hand
+
+Santa needs one hand free for the cookies. So can you.
+
+On the title screen, press <kbd>Esc</kbd> and set **Controls** to **Left hand only** or **Right hand only**. You never need the mouse, and never two action keys at once.
+
+| Action | Left hand | Right hand |
+|:---|:---|:---|
+| Move | <kbd>W</kbd> <kbd>A</kbd> <kbd>S</kbd> <kbd>D</kbd> | <kbd>I</kbd> <kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> |
+| Light attack | <kbd>E</kbd> | <kbd>U</kbd> |
+| Heavy attack | <kbd>Q</kbd> | <kbd>O</kbd> |
+| Parry and guard | <kbd>F</kbd> | <kbd>H</kbd> |
+| Dodge roll | <kbd>Space</kbd> | <kbd>Space</kbd> |
+| Weapon art | <kbd>C</kbd> | <kbd>N</kbd> |
+| Drink flask | <kbd>R</kbd> | <kbd>Y</kbd> |
+| Lock on | <kbd>Tab</kbd> | <kbd>P</kbd> |
+| Interact | <kbd>X</kbd> | <kbd>M</kbd> |
+| His List | <kbd>Z</kbd> | <kbd>,</kbd> |
+| Menu | <kbd>Esc</kbd> | <kbd>Backspace</kbd> |
+
+<img src="docs/one-handed-controls.jpg" alt="Options menu of the Santa boss fight game showing the left-hand-only keyboard layout with each key lit and named" width="100%">
+
+*The names follow your own keyboard. This one is a QWERTZ, so Y and Z trade places.*
+
+More help, in the same menu:
+
+- **Camera help** locks on to Santa for you and turns the view as you move. It switches on with the one-handed layouts.
+- **Guard** can be tap on, tap off, so there's nothing to hold down.
+- **Game speed** slows the fight to as low as 60%.
+- **Screen shake** can be halved or switched off.
 
 **Stuck?** The practice menu can make you invincible or freeze him in place. He'll still judge you.
 
@@ -151,6 +186,7 @@ Run the checks:
 
 ```bash
 godot --headless --path . --script tests/verify_headless.gd
+LAYOUT=left_hand godot --headless --fixed-fps 60 --path . --script tests/verify_controls.gd
 ```
 
 The trailer is filmed inside the game by [`tools/trailer.gd`](tools/trailer.gd). Bug reports and ideas are welcome in [Issues](https://github.com/BMKoscak/santa/issues).

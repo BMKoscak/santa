@@ -136,6 +136,8 @@ var _interact_label: Label
 # Controls legend
 var _legend: Label
 var _legend_time: float = 0.0
+var _prompt_text: String = ""
+var _flask_key: Label
 var _story: StoryOverlay
 
 # Banner nodes
@@ -288,7 +290,8 @@ func _build_player_cluster() -> void:
 	flask_hbox.add_child(flask_v)
 
 	var flask_key := Label.new()
-	flask_key.text = "[R]"
+	flask_key.text = "[%s]" % InputConfig.action_key("heal_flask")
+	_flask_key = flask_key
 	flask_key.add_theme_font_override("font", _font_sans)
 	flask_key.add_theme_font_size_override("font_size", 9)
 	flask_key.add_theme_color_override("font_color", COL_GOLD)
@@ -321,7 +324,7 @@ func _build_player_cluster() -> void:
 	_weapon_art_panel.add_child(wa_hbox)
 
 	_weapon_art_key = Label.new()
-	_weapon_art_key.text = "[F]"
+	_weapon_art_key.text = "[%s]" % InputConfig.action_key("weapon_art")
 	_weapon_art_key.add_theme_font_override("font", _font_sans)
 	_weapon_art_key.add_theme_font_size_override("font_size", 10)
 	_weapon_art_key.add_theme_color_override("font_color", COL_TEXT_MUTED)
@@ -371,7 +374,7 @@ func _build_boss_cluster() -> void:
 
 	# Riposte flashing cue above posture gauge
 	_riposte_banner = Label.new()
-	_riposte_banner.text = "RIPOSTE! [LMB]"
+	_riposte_banner.text = InputConfig.localise_prompt("RIPOSTE! [LMB]")
 	_riposte_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_riposte_banner.add_theme_font_override("font", _font_serif_tracked_lg)
 	_riposte_banner.add_theme_font_size_override("font_size", 20)
@@ -465,7 +468,7 @@ func _build_interact_prompt() -> void:
 	holder.add_child(_interact_panel)
 
 	_interact_label = Label.new()
-	_interact_label.text = "[E] Rest at Hearth Bonfire"
+	_interact_label.text = InputConfig.localise_prompt("[E] Rest at Hearth Bonfire")
 	_interact_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_interact_label.add_theme_font_override("font", _font_serif_tracked_sm)
 	_interact_label.add_theme_font_size_override("font_size", 15)
@@ -478,7 +481,7 @@ func _build_interact_prompt() -> void:
 func _build_controls_legend() -> void:
 	_legend = Label.new()
 	_legend.name = "ControlsLegend"
-	_legend.text = "WASD Move    LMB Attack    Q Heavy    RMB Parry    Space Dodge    F Art    R Flask    Tab Lock on    L His List    F1 Practice"
+	_legend.text = InputConfig.legend()
 	_legend.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	_legend.offset_top = -34
 	_legend.offset_bottom = -14
@@ -488,6 +491,16 @@ func _build_controls_legend() -> void:
 	_legend.add_theme_color_override("font_color", COL_TEXT_MUTED)
 	_legend.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.9))
 	_root.add_child(_legend)
+
+
+## Shows the player's own keys again after they change the controls.
+func refresh_key_hints() -> void:
+	_legend.text = InputConfig.legend()
+	_legend_time = 0.0
+	_flask_key.text = "[%s]" % InputConfig.action_key("heal_flask")
+	_weapon_art_key.text = "[%s]" % InputConfig.action_key("weapon_art")
+	_riposte_banner.text = InputConfig.localise_prompt("RIPOSTE! [LMB]")
+	_interact_label.text = InputConfig.localise_prompt(_prompt_text)
 
 
 ## Fades the controls line out once the player has had time to read it.
@@ -866,7 +879,8 @@ func _on_lock_on_changed(locked: bool, target: Node3D) -> void:
 
 func _on_interact_prompt_changed(is_visible: bool, prompt_text: String) -> void:
 	if is_visible and not prompt_text.is_empty():
-		_interact_label.text = prompt_text
+		_prompt_text = prompt_text
+		_interact_label.text = InputConfig.localise_prompt(prompt_text)
 		_interact_target_alpha = 1.0
 	else:
 		_interact_target_alpha = 0.0
