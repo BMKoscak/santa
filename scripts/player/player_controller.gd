@@ -189,6 +189,7 @@ var _camera_rig: Node3D = null
 var _lock_target: Node3D = null
 var _auto_lock: bool = true # camera help may lock on; off once the player lets go by hand
 var _guard_latched: bool = false # tap-to-guard is holding the guard up
+var _cutscene_pose: String = ""
 var _hurtbox: Area3D = null
 
 var _visual_root: Node3D = null
@@ -409,6 +410,10 @@ func is_invulnerable() -> bool:
 
 func is_parry_window_active() -> bool:
 	return _state == State.PARRY_GUARD and _parry_elapsed <= PARRY_WINDOW_DURATION
+
+
+func set_cutscene_pose(pose_id: String) -> void:
+	_cutscene_pose = pose_id
 
 
 func get_state_name() -> String:
@@ -1401,246 +1406,291 @@ func _update_procedural_animation(delta: float) -> void:
 	var ground_speed := local_vel.length()
 	_gait += ground_speed * delta * PI / STEP_LENGTH
 
-	match _state:
-		State.LOCOMOTION:
-			var horiz := Vector2(velocity.x, velocity.z).length()
-			var move_t := clampf(horiz / RUN_SPEED, 0.0, 1.0)
-			var bob := lerpf(sin(_idle_time * 2.2), sin(_gait), move_t)
-			var sway := lerpf(cos(_idle_time * 1.1), cos(_gait), move_t)
-			body_pos_y = absf(sin(_gait)) * 0.055 * move_t - 0.03 * move_t + sin(_idle_time * 2.2) * 0.006
-			var along := -local_vel.z / RUN_SPEED
-			var across := local_vel.x / RUN_SPEED
-			body_rot = Vector3(-0.10 * along, 0.0, -0.10 * across)
-			for i in range(2):
-				var ph := _gait + PI * float(i)
-				var hip := Vector3(cos(ph) * 0.72 * along + 0.10 * move_t, 0.0, cos(ph) * 0.42 * across)
-				var bend := 0.14 + move_t * (0.16 + 1.15 * maxf(0.0, -sin(ph)))
-				if i == 0:
-					hip_l = hip + Vector3(0.08, 0.0, -0.05) * (1.0 - move_t)
-					knee_l = bend
-				else:
-					hip_r = hip + Vector3(-0.08, 0.0, 0.05) * (1.0 - move_t)
-					knee_r = bend
-			torso_rot = Vector3(-0.18 * move_t + bob * 0.02, -sway * 0.20 * along, sway * 0.03 * move_t)
-			head_rot = Vector3(0.08 * move_t, sway * 0.14 * along, 0.0)
-			r_arm_rot = Vector3(0.22 + move_t * 0.36 - sway * 0.22 * along, -0.14, -0.18)
-			l_arm_rot = Vector3(0.15 - move_t * 0.25 + sway * 0.62 * along, 0.16, 0.18)
-
-		State.DODGE_ROLL:
-			var p := clampf(_state_time / ROLL_DURATION, 0.0, 1.0)
-			# Tuck and turn over about the hips, close to the ground
-			var turn := smoothstep(0.02, 0.86, p) * TAU
-			var tuck := sin(clampf(p * 1.1, 0.0, 1.0) * PI)
-			var centre := Vector3(0.0, 0.78, 0.0)
-			body_rot = Vector3(-turn, 0.0, 0.0)
-			var hub := Vector3(0.0, lerpf(0.78, 0.50, minf(1.0, tuck * 1.6)), 0.0) - Basis(Vector3.RIGHT, -turn) * centre
-			body_pos_y = hub.y
-			body_offset = Vector3(0.0, 0.0, hub.z)
-			torso_rot = Vector3(-1.05 * tuck, 0.0, 0.0)
-			head_rot = Vector3(-0.65 * tuck, 0.0, 0.0)
-			hip_l = Vector3(1.75 * tuck, 0.0, -0.1)
-			hip_r = Vector3(1.55 * tuck, 0.0, 0.1)
-			knee_l = 2.1 * tuck
-			knee_r = 1.9 * tuck
-			r_arm_rot = Vector3(-0.9, 0.25, -0.25)
-			l_arm_rot = Vector3(-0.9, -0.25, 0.25)
-			snap = 28.0
-
-		State.LIGHT_COMBO:
-			snap = 22.0
-			# Step through every cut, leading with alternate feet
-			var drive := smoothstep(0.0, 0.16, _state_time) * (1.0 - smoothstep(0.42, 0.75, _state_time))
-			var lead := 1.0 if _combo_step == 1 else -1.0
-			hip_l = Vector3((0.62 if lead > 0.0 else -0.52) * drive, 0.0, -0.08)
-			hip_r = Vector3((0.62 if lead < 0.0 else -0.52) * drive, 0.0, 0.08)
-			knee_l = 0.15 + (0.62 if lead > 0.0 else 0.18) * drive
-			knee_r = 0.15 + (0.62 if lead < 0.0 else 0.18) * drive
-			body_pos_y = -0.13 * drive
-			body_rot = Vector3(-0.10 * drive, 0.0, 0.0)
-			var step: Dictionary = LIGHT_STEPS[_combo_step]
-			var a0 := float(step["active_start"])
-			var a1 := float(step["active_end"])
-			if _combo_step == 0:
-				if _state_time < a0:
-					torso_rot = Vector3(-0.10, -0.82, 0.0)
-					r_arm_rot = Vector3(1.15, -0.95, -0.95)
-					l_arm_rot = Vector3(0.65, -0.45, 0.2)
-				elif _state_time <= a1:
-					var s := (_state_time - a0) / maxf(a1 - a0, 0.01)
-					torso_rot = Vector3(-0.22, lerpf(-0.82, 0.88, s), 0.0)
-					r_arm_rot = Vector3(lerpf(1.15, 0.35, s), lerpf(-0.95, 1.15, s), lerpf(-0.95, 0.65, s))
-					l_arm_rot = Vector3(0.55, lerpf(-0.45, 0.65, s), 0.25)
-				else:
-					torso_rot = Vector3(-0.16, 0.72, 0.0)
-					r_arm_rot = Vector3(0.28, 0.95, 0.55)
-			elif _combo_step == 1:
-				if _state_time < a0:
-					torso_rot = Vector3(-0.12, 0.85, 0.0)
-					r_arm_rot = Vector3(0.85, 1.10, 0.78)
-					l_arm_rot = Vector3(0.75, 0.60, 0.2)
-				elif _state_time <= a1:
-					var s := (_state_time - a0) / maxf(a1 - a0, 0.01)
-					torso_rot = Vector3(-0.24, lerpf(0.85, -0.92, s), 0.0)
-					r_arm_rot = Vector3(lerpf(0.85, 0.45, s), lerpf(1.10, -1.15, s), lerpf(0.78, -0.82, s))
-					l_arm_rot = Vector3(0.6, lerpf(0.6, -0.45, s), 0.15)
-				else:
-					torso_rot = Vector3(-0.18, -0.78, 0.0)
-					r_arm_rot = Vector3(0.35, -0.95, -0.68)
-			else:
-				# Spinning diagonal finisher.
-				if _state_time < a0:
-					body_rot = Vector3(0.0, -0.8, 0.0)
-					torso_rot = Vector3(-0.18, -0.5, 0.15)
-					r_arm_rot = Vector3(1.55, -0.65, -0.75)
-				elif _state_time <= a1:
-					var s := (_state_time - a0) / maxf(a1 - a0, 0.01)
-					body_rot = Vector3(0.0, -s * TAU, 0.0)
-					torso_rot = Vector3(-0.32, 0.3, -0.12)
-					r_arm_rot = Vector3(lerpf(1.55, -0.25, s), lerpf(-0.65, 1.25, s), -0.35)
-					l_arm_rot = Vector3(0.45, 0.55, 0.35)
-				else:
-					torso_rot = Vector3(-0.26, 0.42, 0.0)
-					r_arm_rot = Vector3(-0.20, 0.85, 0.38)
-
-		State.HEAVY_ATTACK:
-			snap = 18.0
-			if _heavy_charging:
-				var c := clampf(_heavy_charge_time / HEAVY_CHARGE_THRESHOLD, 0.0, 1.0)
-				body_pos_y = -0.16 * c
-				hip_l = Vector3(0.55 * c, 0.0, -0.1)
-				hip_r = Vector3(-0.42 * c, 0.0, 0.12)
-				knee_l = 0.15 + 0.65 * c
-				knee_r = 0.15 + 0.40 * c
-				if c >= 1.0:
-					torso_rot.z = sin(_idle_time * 55.0) * 0.012
-				torso_rot = Vector3(0.22 * c, -0.75 * c, 0.0)
-				r_arm_rot = Vector3(lerpf(0.5, 2.35, c), -0.35 * c, -0.55 * c)
-				l_arm_rot = Vector3(lerpf(0.3, 1.55, c), -0.25 * c, 0.25 * c)
-			else:
-				var settle := 1.0 - smoothstep(0.30, 0.70, _heavy_release_time)
-				body_pos_y = -0.22 * settle
-				body_rot = Vector3(-0.16 * settle, 0.0, 0.0)
-				hip_l = Vector3(-0.60 * settle, 0.0, -0.08)
-				hip_r = Vector3(0.80 * settle, 0.0, 0.1)
-				knee_l = 0.15 + 0.35 * settle
-				knee_r = 0.15 + 0.85 * settle
-				if _heavy_release_time < 0.16:
-					var s := clampf(_heavy_release_time / 0.15, 0.0, 1.0)
-					torso_rot = Vector3(lerpf(0.22, -0.46, s), lerpf(-0.75, 0.38, s), 0.0)
-					r_arm_rot = Vector3(lerpf(2.35, -0.48, s), lerpf(-0.35, 0.25, s), lerpf(-0.55, 0.15, s))
-					l_arm_rot = Vector3(lerpf(1.55, -0.15, s), 0.0, 0.18)
-				else:
-					torso_rot = Vector3(-0.38, 0.28, 0.0)
-					r_arm_rot = Vector3(-0.42, 0.20, 0.10)
-
-		State.PARRY_GUARD:
-			snap = 24.0
-			body_pos_y = -0.09
-			hip_l = Vector3(0.42, 0.0, -0.10)
-			hip_r = Vector3(-0.30, 0.0, 0.14)
-			knee_l = 0.55
-			knee_r = 0.42
-			if _parry_flash_timer > 0.0:
-				torso_rot = Vector3(0.14, 0.35, 0.0)
-				r_arm_rot = Vector3(1.55, 0.85, 0.72)
-				l_arm_rot = Vector3(0.85, 0.25, 0.28)
-			elif _parry_elapsed <= PARRY_WINDOW_DURATION:
-				torso_rot = Vector3(-0.08, 0.28, 0.0)
-				r_arm_rot = Vector3(1.28, 0.65, 0.62)
-				l_arm_rot = Vector3(0.75, 0.20, 0.20)
-			else:
-				torso_rot = Vector3(-0.14, 0.22, 0.0)
-				r_arm_rot = Vector3(1.08, 0.55, 0.48)
+	var pose_override := GameBus.cinematic_active and not _cutscene_pose.is_empty()
+	if pose_override:
+		snap = 7.0
+		match _cutscene_pose:
+			"bonfire_kneel":
+				body_pos_y = -0.34
+				hip_l = Vector3(0.88, 0.0, -0.08)
+				hip_r = Vector3(-0.08, 0.0, 0.10)
+				knee_l = 1.48
+				knee_r = 1.52
+				torso_rot = Vector3(-0.26, 0.0, 0.0)
+				head_rot = Vector3(-0.18, 0.0, 0.0)
+				r_arm_rot = Vector3(0.42, -0.15, -0.22)
+				l_arm_rot = Vector3(0.85, 0.12, 0.18)
+			"ready_greatsword":
+				body_pos_y = -0.08
+				hip_l = Vector3(0.32, 0.0, -0.08)
+				hip_r = Vector3(-0.24, 0.0, 0.10)
+				knee_l = 0.42
+				knee_r = 0.34
+				torso_rot = Vector3(-0.10, -0.22, 0.0)
+				head_rot = Vector3(0.06, 0.22, 0.0)
+				r_arm_rot = Vector3(0.82, 0.38, 0.30)
 				l_arm_rot = Vector3(0.62, 0.24, 0.16)
+			"brace_wind":
+				body_pos_y = -0.16
+				body_rot = Vector3(-0.16, 0.0, 0.0)
+				hip_l = Vector3(0.48, 0.0, -0.12)
+				hip_r = Vector3(-0.44, 0.0, 0.14)
+				knee_l = 0.62
+				knee_r = 0.48
+				torso_rot = Vector3(-0.28, 0.18, 0.0)
+				head_rot = Vector3(-0.22, -0.16, 0.0)
+				r_arm_rot = Vector3(0.35, -0.28, -0.24)
+				l_arm_rot = Vector3(1.52, 0.56, 0.34)
+			"watch_dawn":
+				body_pos_y = -0.04
+				torso_rot = Vector3(0.04, 0.0, 0.0)
+				head_rot = Vector3(0.24, 0.0, 0.0)
+				r_arm_rot = Vector3(-0.28, -0.10, -0.16)
+				l_arm_rot = Vector3(0.10, 0.12, 0.16)
+			_:
+				pose_override = false
 
-		State.WEAPON_ART:
-			snap = 20.0
-			var plant := smoothstep(0.0, 0.2, _state_time) * (1.0 - smoothstep(0.55, 0.78, _state_time))
-			body_pos_y = -0.18 * plant
-			hip_l = Vector3(-0.50 * plant, 0.0, -0.12)
-			hip_r = Vector3(0.70 * plant, 0.0, 0.12)
-			knee_l = 0.15 + 0.35 * plant
-			knee_r = 0.15 + 0.75 * plant
-			if _state_time < 0.24:
-				torso_rot = Vector3(0.18, -0.68, 0.0)
-				r_arm_rot = Vector3(1.85, -0.62, -0.58)
-				l_arm_rot = Vector3(1.15, -0.35, 0.25)
-			elif _state_time < 0.48:
-				torso_rot = Vector3(-0.36, 0.72, 0.0)
-				r_arm_rot = Vector3(0.15, 0.98, 0.45)
-				l_arm_rot = Vector3(0.32, 0.55, 0.25)
-			else:
-				torso_rot = Vector3(-0.22, 0.45, 0.0)
-				r_arm_rot = Vector3(0.05, 0.68, 0.28)
+	if not pose_override:
+		match _state:
+			State.LOCOMOTION:
+				var horiz := Vector2(velocity.x, velocity.z).length()
+				var move_t := clampf(horiz / RUN_SPEED, 0.0, 1.0)
+				var bob := lerpf(sin(_idle_time * 2.2), sin(_gait), move_t)
+				var sway := lerpf(cos(_idle_time * 1.1), cos(_gait), move_t)
+				body_pos_y = absf(sin(_gait)) * 0.055 * move_t - 0.03 * move_t + sin(_idle_time * 2.2) * 0.006
+				var along := -local_vel.z / RUN_SPEED
+				var across := local_vel.x / RUN_SPEED
+				body_rot = Vector3(-0.10 * along, 0.0, -0.10 * across)
+				for i in range(2):
+					var ph := _gait + PI * float(i)
+					var hip := Vector3(cos(ph) * 0.72 * along + 0.10 * move_t, 0.0, cos(ph) * 0.42 * across)
+					var bend := 0.14 + move_t * (0.16 + 1.15 * maxf(0.0, -sin(ph)))
+					if i == 0:
+						hip_l = hip + Vector3(0.08, 0.0, -0.05) * (1.0 - move_t)
+						knee_l = bend
+					else:
+						hip_r = hip + Vector3(-0.08, 0.0, 0.05) * (1.0 - move_t)
+						knee_r = bend
+				torso_rot = Vector3(-0.18 * move_t + bob * 0.02, -sway * 0.20 * along, sway * 0.03 * move_t)
+				head_rot = Vector3(0.08 * move_t, sway * 0.14 * along, 0.0)
+				r_arm_rot = Vector3(0.22 + move_t * 0.36 - sway * 0.22 * along, -0.14, -0.18)
+				l_arm_rot = Vector3(0.15 - move_t * 0.25 + sway * 0.62 * along, 0.16, 0.18)
 
-		State.RIPOSTE:
-			snap = 20.0
-			var thrust := smoothstep(0.18, 0.34, _state_time) * (1.0 - smoothstep(0.62, 0.92, _state_time))
-			body_pos_y = -0.16 * thrust
-			hip_l = Vector3(-0.62 * thrust, 0.0, -0.06)
-			hip_r = Vector3(0.78 * thrust, 0.0, 0.06)
-			knee_l = 0.15 + 0.2 * thrust
-			knee_r = 0.15 + 0.8 * thrust
-			if _state_time < 0.24:
-				torso_rot = Vector3(0.10, -0.45, 0.0)
-				r_arm_rot = Vector3(0.82, -0.25, -0.15)
-				l_arm_rot = Vector3(0.72, -0.10, 0.18)
-			elif _state_time < 0.56:
-				torso_rot = Vector3(-0.38, 0.22, 0.0)
-				r_arm_rot = Vector3(1.52, 0.0, 0.0)
-				l_arm_rot = Vector3(1.22, 0.12, 0.10)
-			else:
-				torso_rot = Vector3(0.16, -0.24, 0.0)
-				r_arm_rot = Vector3(0.55, -0.35, -0.30)
-				l_arm_rot = Vector3(0.45, -0.12, 0.22)
+			State.DODGE_ROLL:
+				var p := clampf(_state_time / ROLL_DURATION, 0.0, 1.0)
+				# Tuck and turn over about the hips, close to the ground
+				var turn := smoothstep(0.02, 0.86, p) * TAU
+				var tuck := sin(clampf(p * 1.1, 0.0, 1.0) * PI)
+				var centre := Vector3(0.0, 0.78, 0.0)
+				body_rot = Vector3(-turn, 0.0, 0.0)
+				var hub := Vector3(0.0, lerpf(0.78, 0.50, minf(1.0, tuck * 1.6)), 0.0) - Basis(Vector3.RIGHT, -turn) * centre
+				body_pos_y = hub.y
+				body_offset = Vector3(0.0, 0.0, hub.z)
+				torso_rot = Vector3(-1.05 * tuck, 0.0, 0.0)
+				head_rot = Vector3(-0.65 * tuck, 0.0, 0.0)
+				hip_l = Vector3(1.75 * tuck, 0.0, -0.1)
+				hip_r = Vector3(1.55 * tuck, 0.0, 0.1)
+				knee_l = 2.1 * tuck
+				knee_r = 1.9 * tuck
+				r_arm_rot = Vector3(-0.9, 0.25, -0.25)
+				l_arm_rot = Vector3(-0.9, -0.25, 0.25)
+				snap = 28.0
 
-		State.HEAL_FLASK:
-			snap = 12.0
-			torso_rot = Vector3(0.14, 0.08, 0.0)
-			head_rot = Vector3(0.36, 0.0, 0.0)
-			l_arm_rot = Vector3(1.75, 0.18, -0.22)
-			r_arm_rot = Vector3(0.18, -0.18, -0.22)
+			State.LIGHT_COMBO:
+				snap = 22.0
+				# Step through every cut, leading with alternate feet
+				var drive := smoothstep(0.0, 0.16, _state_time) * (1.0 - smoothstep(0.42, 0.75, _state_time))
+				var lead := 1.0 if _combo_step == 1 else -1.0
+				hip_l = Vector3((0.62 if lead > 0.0 else -0.52) * drive, 0.0, -0.08)
+				hip_r = Vector3((0.62 if lead < 0.0 else -0.52) * drive, 0.0, 0.08)
+				knee_l = 0.15 + (0.62 if lead > 0.0 else 0.18) * drive
+				knee_r = 0.15 + (0.62 if lead < 0.0 else 0.18) * drive
+				body_pos_y = -0.13 * drive
+				body_rot = Vector3(-0.10 * drive, 0.0, 0.0)
+				var step: Dictionary = LIGHT_STEPS[_combo_step]
+				var a0 := float(step["active_start"])
+				var a1 := float(step["active_end"])
+				if _combo_step == 0:
+					if _state_time < a0:
+						torso_rot = Vector3(-0.10, -0.82, 0.0)
+						r_arm_rot = Vector3(1.15, -0.95, -0.95)
+						l_arm_rot = Vector3(0.65, -0.45, 0.2)
+					elif _state_time <= a1:
+						var s := (_state_time - a0) / maxf(a1 - a0, 0.01)
+						torso_rot = Vector3(-0.22, lerpf(-0.82, 0.88, s), 0.0)
+						r_arm_rot = Vector3(lerpf(1.15, 0.35, s), lerpf(-0.95, 1.15, s), lerpf(-0.95, 0.65, s))
+						l_arm_rot = Vector3(0.55, lerpf(-0.45, 0.65, s), 0.25)
+					else:
+						torso_rot = Vector3(-0.16, 0.72, 0.0)
+						r_arm_rot = Vector3(0.28, 0.95, 0.55)
+				elif _combo_step == 1:
+					if _state_time < a0:
+						torso_rot = Vector3(-0.12, 0.85, 0.0)
+						r_arm_rot = Vector3(0.85, 1.10, 0.78)
+						l_arm_rot = Vector3(0.75, 0.60, 0.2)
+					elif _state_time <= a1:
+						var s := (_state_time - a0) / maxf(a1 - a0, 0.01)
+						torso_rot = Vector3(-0.24, lerpf(0.85, -0.92, s), 0.0)
+						r_arm_rot = Vector3(lerpf(0.85, 0.45, s), lerpf(1.10, -1.15, s), lerpf(0.78, -0.82, s))
+						l_arm_rot = Vector3(0.6, lerpf(0.6, -0.45, s), 0.15)
+					else:
+						torso_rot = Vector3(-0.18, -0.78, 0.0)
+						r_arm_rot = Vector3(0.35, -0.95, -0.68)
+				else:
+					# Spinning diagonal finisher.
+					if _state_time < a0:
+						body_rot = Vector3(0.0, -0.8, 0.0)
+						torso_rot = Vector3(-0.18, -0.5, 0.15)
+						r_arm_rot = Vector3(1.55, -0.65, -0.75)
+					elif _state_time <= a1:
+						var s := (_state_time - a0) / maxf(a1 - a0, 0.01)
+						body_rot = Vector3(0.0, -s * TAU, 0.0)
+						torso_rot = Vector3(-0.32, 0.3, -0.12)
+						r_arm_rot = Vector3(lerpf(1.55, -0.25, s), lerpf(-0.65, 1.25, s), -0.35)
+						l_arm_rot = Vector3(0.45, 0.55, 0.35)
+					else:
+						torso_rot = Vector3(-0.26, 0.42, 0.0)
+						r_arm_rot = Vector3(-0.20, 0.85, 0.38)
 
-		State.HITSTUN:
-			snap = 22.0
-			body_rot = Vector3(0.16, 0.0, 0.05)
-			hip_l = Vector3(-0.35, 0.0, -0.08)
-			hip_r = Vector3(0.30, 0.0, 0.12)
-			knee_l = 0.5
-			knee_r = 0.3
-			torso_rot = Vector3(0.36, 0.18, -0.14)
-			head_rot = Vector3(0.28, 0.0, 0.0)
-			r_arm_rot = Vector3(0.45, -0.42, -0.58)
-			l_arm_rot = Vector3(0.55, 0.35, 0.55)
+			State.HEAVY_ATTACK:
+				snap = 18.0
+				if _heavy_charging:
+					var c := clampf(_heavy_charge_time / HEAVY_CHARGE_THRESHOLD, 0.0, 1.0)
+					body_pos_y = -0.16 * c
+					hip_l = Vector3(0.55 * c, 0.0, -0.1)
+					hip_r = Vector3(-0.42 * c, 0.0, 0.12)
+					knee_l = 0.15 + 0.65 * c
+					knee_r = 0.15 + 0.40 * c
+					if c >= 1.0:
+						torso_rot.z = sin(_idle_time * 55.0) * 0.012
+					torso_rot = Vector3(0.22 * c, -0.75 * c, 0.0)
+					r_arm_rot = Vector3(lerpf(0.5, 2.35, c), -0.35 * c, -0.55 * c)
+					l_arm_rot = Vector3(lerpf(0.3, 1.55, c), -0.25 * c, 0.25 * c)
+				else:
+					var settle := 1.0 - smoothstep(0.30, 0.70, _heavy_release_time)
+					body_pos_y = -0.22 * settle
+					body_rot = Vector3(-0.16 * settle, 0.0, 0.0)
+					hip_l = Vector3(-0.60 * settle, 0.0, -0.08)
+					hip_r = Vector3(0.80 * settle, 0.0, 0.1)
+					knee_l = 0.15 + 0.35 * settle
+					knee_r = 0.15 + 0.85 * settle
+					if _heavy_release_time < 0.16:
+						var s := clampf(_heavy_release_time / 0.15, 0.0, 1.0)
+						torso_rot = Vector3(lerpf(0.22, -0.46, s), lerpf(-0.75, 0.38, s), 0.0)
+						r_arm_rot = Vector3(lerpf(2.35, -0.48, s), lerpf(-0.35, 0.25, s), lerpf(-0.55, 0.15, s))
+						l_arm_rot = Vector3(lerpf(1.55, -0.15, s), 0.0, 0.18)
+					else:
+						torso_rot = Vector3(-0.38, 0.28, 0.0)
+						r_arm_rot = Vector3(-0.42, 0.20, 0.10)
 
-		State.GUARD_BREAK:
-			snap = 12.0
-			body_pos_y = -0.40
-			hip_l = Vector3(0.95, 0.0, -0.08)
-			hip_r = Vector3(0.05, 0.0, 0.10)
-			knee_l = 1.45
-			knee_r = 1.55
-			torso_rot = Vector3(-0.35, 0.0, 0.0)
-			head_rot = Vector3(-0.32, 0.0, 0.0)
-			r_arm_rot = Vector3(-0.25, -0.75, -0.95)
-			l_arm_rot = Vector3(-0.20, 0.72, 0.90)
+			State.PARRY_GUARD:
+				snap = 24.0
+				body_pos_y = -0.09
+				hip_l = Vector3(0.42, 0.0, -0.10)
+				hip_r = Vector3(-0.30, 0.0, 0.14)
+				knee_l = 0.55
+				knee_r = 0.42
+				if _parry_flash_timer > 0.0:
+					torso_rot = Vector3(0.14, 0.35, 0.0)
+					r_arm_rot = Vector3(1.55, 0.85, 0.72)
+					l_arm_rot = Vector3(0.85, 0.25, 0.28)
+				elif _parry_elapsed <= PARRY_WINDOW_DURATION:
+					torso_rot = Vector3(-0.08, 0.28, 0.0)
+					r_arm_rot = Vector3(1.28, 0.65, 0.62)
+					l_arm_rot = Vector3(0.75, 0.20, 0.20)
+				else:
+					torso_rot = Vector3(-0.14, 0.22, 0.0)
+					r_arm_rot = Vector3(1.08, 0.55, 0.48)
+					l_arm_rot = Vector3(0.62, 0.24, 0.16)
 
-		State.DEAD:
-			snap = 8.0
-			var d := clampf(_state_time / 0.9, 0.0, 1.0)
-			# Drops to his knees, then pitches onto his face
-			var kneel := smoothstep(0.0, 0.40, d)
-			var fall := smoothstep(0.50, 1.0, d)
-			body_rot = Vector3(-1.46 * fall * fall, 0.0, 0.08 * kneel)
-			body_pos_y = lerpf(-0.46 * kneel, 0.16, fall)
-			torso_rot = Vector3(-0.35 * kneel * (1.0 - fall), 0.0, 0.0)
-			head_rot = Vector3(-0.45 * kneel * (1.0 - fall), 0.25 * fall, 0.0)
-			hip_l = Vector3(0.35 * kneel * (1.0 - fall), 0.0, -0.10)
-			hip_r = Vector3(0.10 * kneel * (1.0 - fall), 0.0, 0.14)
-			knee_l = lerpf(1.75 * kneel, 0.12, fall)
-			knee_r = lerpf(1.60 * kneel, 0.30, fall)
-			r_arm_rot = Vector3(0.4, -0.35, -0.6)
-			l_arm_rot = Vector3(0.35, 0.35, 0.6)
+			State.WEAPON_ART:
+				snap = 20.0
+				var plant := smoothstep(0.0, 0.2, _state_time) * (1.0 - smoothstep(0.55, 0.78, _state_time))
+				body_pos_y = -0.18 * plant
+				hip_l = Vector3(-0.50 * plant, 0.0, -0.12)
+				hip_r = Vector3(0.70 * plant, 0.0, 0.12)
+				knee_l = 0.15 + 0.35 * plant
+				knee_r = 0.15 + 0.75 * plant
+				if _state_time < 0.24:
+					torso_rot = Vector3(0.18, -0.68, 0.0)
+					r_arm_rot = Vector3(1.85, -0.62, -0.58)
+					l_arm_rot = Vector3(1.15, -0.35, 0.25)
+				elif _state_time < 0.48:
+					torso_rot = Vector3(-0.36, 0.72, 0.0)
+					r_arm_rot = Vector3(0.15, 0.98, 0.45)
+					l_arm_rot = Vector3(0.32, 0.55, 0.25)
+				else:
+					torso_rot = Vector3(-0.22, 0.45, 0.0)
+					r_arm_rot = Vector3(0.05, 0.68, 0.28)
+
+			State.RIPOSTE:
+				snap = 20.0
+				var thrust := smoothstep(0.18, 0.34, _state_time) * (1.0 - smoothstep(0.62, 0.92, _state_time))
+				body_pos_y = -0.16 * thrust
+				hip_l = Vector3(-0.62 * thrust, 0.0, -0.06)
+				hip_r = Vector3(0.78 * thrust, 0.0, 0.06)
+				knee_l = 0.15 + 0.2 * thrust
+				knee_r = 0.15 + 0.8 * thrust
+				if _state_time < 0.24:
+					torso_rot = Vector3(0.10, -0.45, 0.0)
+					r_arm_rot = Vector3(0.82, -0.25, -0.15)
+					l_arm_rot = Vector3(0.72, -0.10, 0.18)
+				elif _state_time < 0.56:
+					torso_rot = Vector3(-0.38, 0.22, 0.0)
+					r_arm_rot = Vector3(1.52, 0.0, 0.0)
+					l_arm_rot = Vector3(1.22, 0.12, 0.10)
+				else:
+					torso_rot = Vector3(0.16, -0.24, 0.0)
+					r_arm_rot = Vector3(0.55, -0.35, -0.30)
+					l_arm_rot = Vector3(0.45, -0.12, 0.22)
+
+			State.HEAL_FLASK:
+				snap = 12.0
+				torso_rot = Vector3(0.14, 0.08, 0.0)
+				head_rot = Vector3(0.36, 0.0, 0.0)
+				l_arm_rot = Vector3(1.75, 0.18, -0.22)
+				r_arm_rot = Vector3(0.18, -0.18, -0.22)
+
+			State.HITSTUN:
+				snap = 22.0
+				body_rot = Vector3(0.16, 0.0, 0.05)
+				hip_l = Vector3(-0.35, 0.0, -0.08)
+				hip_r = Vector3(0.30, 0.0, 0.12)
+				knee_l = 0.5
+				knee_r = 0.3
+				torso_rot = Vector3(0.36, 0.18, -0.14)
+				head_rot = Vector3(0.28, 0.0, 0.0)
+				r_arm_rot = Vector3(0.45, -0.42, -0.58)
+				l_arm_rot = Vector3(0.55, 0.35, 0.55)
+
+			State.GUARD_BREAK:
+				snap = 12.0
+				body_pos_y = -0.40
+				hip_l = Vector3(0.95, 0.0, -0.08)
+				hip_r = Vector3(0.05, 0.0, 0.10)
+				knee_l = 1.45
+				knee_r = 1.55
+				torso_rot = Vector3(-0.35, 0.0, 0.0)
+				head_rot = Vector3(-0.32, 0.0, 0.0)
+				r_arm_rot = Vector3(-0.25, -0.75, -0.95)
+				l_arm_rot = Vector3(-0.20, 0.72, 0.90)
+
+			State.DEAD:
+				snap = 8.0
+				var d := clampf(_state_time / 0.9, 0.0, 1.0)
+				# Drops to his knees, then pitches onto his face
+				var kneel := smoothstep(0.0, 0.40, d)
+				var fall := smoothstep(0.50, 1.0, d)
+				body_rot = Vector3(-1.46 * fall * fall, 0.0, 0.08 * kneel)
+				body_pos_y = lerpf(-0.46 * kneel, 0.16, fall)
+				torso_rot = Vector3(-0.35 * kneel * (1.0 - fall), 0.0, 0.0)
+				head_rot = Vector3(-0.45 * kneel * (1.0 - fall), 0.25 * fall, 0.0)
+				hip_l = Vector3(0.35 * kneel * (1.0 - fall), 0.0, -0.10)
+				hip_r = Vector3(0.10 * kneel * (1.0 - fall), 0.0, 0.14)
+				knee_l = lerpf(1.75 * kneel, 0.12, fall)
+				knee_r = lerpf(1.60 * kneel, 0.30, fall)
+				r_arm_rot = Vector3(0.4, -0.35, -0.6)
+				l_arm_rot = Vector3(0.35, 0.35, 0.6)
 
 	var w := snap * 1.75
 	var rolling := _state == State.DODGE_ROLL

@@ -614,7 +614,14 @@ func _build_cathedral() -> void:
 	for side: float in [-1.0, 1.0]:
 		_add(root, quad, _window_mat, Vector3(side * 6.4, 13.5, FACADE_Z + 0.65), Vector3.ZERO, Vector3(1.9, 8.5, 1.0))
 		_add(root, quad, _window_mat, Vector3(side * 5.6, 4.2, FACADE_Z + 0.65), Vector3.ZERO, Vector3(1.6, 5.0, 1.0))
+		# 3D Gothic lancet stone arch surrounds + stepped flying buttresses
+		_add(root, WorldAssets.build_pointed_gothic_arch_mesh(2.1, 0.0, 8.8, 0.36, 0.62, 10), stone, Vector3(side * 6.4, 9.2, FACADE_Z + 0.72))
+		_add(root, WorldAssets.build_pointed_gothic_arch_mesh(1.8, 0.0, 5.2, 0.30, 0.56, 10), stone, Vector3(side * 5.6, 1.7, FACADE_Z + 0.72))
+		for bz_f: float in [-8.0, -16.0, -24.0]:
+			_add(root, _box(Vector3(1.4, 14.0, 1.4)), stone, Vector3(side * 12.2, 7.0, FACADE_Z + bz_f))
+			_add(root, _box(Vector3(4.6, 0.9, 1.0)), stone, Vector3(side * 10.2, 13.5, FACADE_Z + bz_f), Vector3(0.0, 0.0, side * 0.42))
 	_add(root, quad, _window_mat, Vector3(0, 28.0, FACADE_Z + 1.1), Vector3.ZERO, Vector3(1.7, 5.0, 1.0))
+	_add(root, WorldAssets.build_pointed_gothic_arch_mesh(2.0, 0.0, 5.3, 0.34, 0.6, 10), stone, Vector3(0, 25.4, FACADE_Z + 1.16))
 
 	# Twin towers with buttresses, belfries and snow-dusted spires
 	for side: float in [-1.0, 1.0]:
@@ -632,6 +639,26 @@ func _build_cathedral() -> void:
 		for wx: float in [-1.5, 1.5]:
 			for wy: Array in [[4.0, 5.2], [13.2, 7.0], [25.2, 9.0]]:
 				_add(root, quad, _window_mat, Vector3(cx + wx, wy[0], FACADE_Z + 1.04), Vector3.ZERO, Vector3(1.7, wy[1], 1.0))
+		# Blender horned gargoyle sentinel overlooking the yard from each tower balcony
+		var garg := WorldAssets.load_model_glb("cathedral_gargoyle")
+		if garg != null:
+			WorldAssets.normalize_prop_to_height(garg, 2.8, true)
+			garg.position = Vector3(cx, 18.8, FACADE_Z + 1.65)
+			garg.rotation.y = PI
+			for mi in garg.find_children("*", "MeshInstance3D", true, false):
+				(mi as MeshInstance3D).material_override = stone
+			root.add_child(garg)
+		# Poly Haven Gothic Chandeliers flanking the cathedral porch
+		var ch := WorldAssets.load_prop("Chandelier_03")
+		if ch != null:
+			var cp := Node3D.new()
+			cp.position = Vector3(side * 7.4, 8.8, FACADE_Z + 3.2)
+			root.add_child(cp)
+			WorldAssets.normalize_prop_to_height(ch, 2.4, false)
+			ch.position.y -= 1.2
+			cp.add_child(ch)
+			_warm_light(Vector3(side * 7.4, 6.8, FACADE_Z + 3.2), 3.6, 15.0)
+			_add_swing(cp, cp.position, 2.1, null)
 	# Central fleche
 	_add(root, _cyl(0.05, 2.0, 18.0, 8), stone, Vector3(0, 43.0, FACADE_Z - 14.0))
 
@@ -659,6 +686,8 @@ func _build_clock(root: Node3D, stone: Material) -> void:
 		ring.rings = 72
 		ring.ring_segments = 10
 		_add(clock, ring, spec[2], Vector3(0, 0, 0.15), Vector3(PI * 0.5, 0, 0))
+	# Carved gothic stone hood-mould arching over the midnight clock
+	_add(clock, WorldAssets.build_pointed_gothic_arch_mesh(radius * 2.38, 0.0, radius * 1.38, 0.52, 0.85, 16), stone, Vector3(0, 0.0, 0.24))
 	var serif := SystemFont.new()
 	serif.font_names = PackedStringArray(["Georgia", "Times New Roman", "serif"])
 	serif.font_weight = 700

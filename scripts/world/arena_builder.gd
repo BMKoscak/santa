@@ -32,6 +32,7 @@ var _brazier_flame_fallback_mats: Array[StandardMaterial3D] = []
 var _brazier_base_energies: Array[float] = []
 var _brazier_zones: Array[String] = [] # "courtyard", "bridge", "arena"
 var _banners: Array[Node3D] = []
+var _portal_chandelier: Node3D
 var _yard: YuletideWorld
 var _snow_tracks: SnowTracks
 var _reactions: ArenaReactions
@@ -373,6 +374,11 @@ func _build_cathedral_portal() -> void:
 	_add_static_box(root, Vector3(0, 13.8, PORTAL_Z), Vector3(9.4, 8.4, 2.5), Vector3.ZERO, _mat_stone_dark)
 	_add_open_gothic_arch(root, Vector3(0, 0, PORTAL_Z + 0.92), 6.5, 10.6, 1.25)
 	WorldAssets.hang_icicles(root, Vector3(-3.1, 9.62, PORTAL_Z - 1.2), Vector3(3.1, 9.62, PORTAL_Z - 1.2), 26, 0.9, _mat_ice, 5)
+	# Poly Haven Gothic Chandelier suspended beneath the portal vault
+	_portal_chandelier = _place_chandelier(root, Vector3(0.0, 9.45, PORTAL_Z - 0.1), 2.15)
+	# Blender horned gargoyle sentinels perched on the portal buttresses
+	for side_g: float in [-1.0, 1.0]:
+		_place_gargoyle(root, Vector3(side_g * 5.9, 13.6, PORTAL_Z - 1.75), 1.65, 0.0)
 	_dress_gatehouse(root)
 
 	_fog_gate = FogGate.new()
@@ -464,7 +470,7 @@ func _build_boss_arena_floor() -> void:
 	var floor_body := StaticBody3D.new()
 	floor_body.name = "ArenaFloorBody"
 	floor_body.collision_layer = CombatTypes.LAYER_WORLD
-	floor_body.collision_mask = 0
+	floor_body.collision_mask = CombatTypes.LAYER_WORLD
 	var col := CollisionShape3D.new()
 	var cshape := CylinderShape3D.new()
 	cshape.radius = ARENA_RADIUS + 1.2
@@ -557,6 +563,8 @@ func _build_cathedral_yard() -> void:
 	_yard = YuletideWorld.new()
 	_yard.name = "YuletideWorld"
 	add_child(_yard)
+	if _portal_chandelier != null:
+		_yard._add_swing(_portal_chandelier, _portal_chandelier.global_position, 2.2, null)
 	for deg: float in [25.7, 77.0, 103.0, 154.3, 205.7, 334.3]:
 		var a := deg_to_rad(deg)
 		_add_brazier(_yard, Vector3(cos(a), 0.0, sin(a)) * (ARENA_RADIUS - 1.6), "arena", 1.1)
@@ -586,42 +594,55 @@ func _build_sleigh_throne_dais() -> void:
 	_place_statue(root, Vector3(7.9, 0.0, 2.0), 4.0, -PI * 0.2)
 
 	var throne := Node3D.new()
+	throne.name = "SleighThrone"
 	throne.position = Vector3(0, 1.2, -0.45)
 	root.add_child(throne)
 
-	var wood := StandardMaterial3D.new()
-	wood.albedo_color = Color(0.055, 0.032, 0.022)
-	wood.roughness = 0.55
-	# Seat on a moulded base
-	_add_box_mesh(throne, Vector3(0, 0.12, 0.1), Vector3(3.1, 0.24, 2.3), Vector3.ZERO, wood)
-	_add_box_mesh(throne, Vector3(0, 0.72, 0.1), Vector3(2.7, 1.0, 1.9), Vector3.ZERO, wood)
-	_add_box_mesh(throne, Vector3(0, 1.28, 0.1), Vector3(2.9, 0.14, 2.1), Vector3.ZERO, _mat_gold_trim)
-	var cushion := SphereMesh.new()
-	cushion.radius = 1.0
-	cushion.height = 2.0
-	_add_mesh(throne, cushion, Vector3(0, 1.38, 0.15), _mat_crimson_cloth).scale = Vector3(1.22, 0.24, 0.92)
-	# High back under a pointed arch
-	_add_box_mesh(throne, Vector3(0, 2.75, -0.82), Vector3(2.5, 2.9, 0.22), Vector3.ZERO, wood)
-	_add_box_mesh(throne, Vector3(0, 2.85, -0.68), Vector3(1.75, 2.5, 0.10), Vector3.ZERO, _mat_crimson_cloth)
-	var gable := PrismMesh.new()
-	gable.size = Vector3(2.5, 1.7, 0.22)
-	_add_mesh(throne, gable, Vector3(0, 5.05, -0.82), wood)
-	_add_mesh(throne, WorldAssets.build_pointed_gothic_arch_mesh(2.55, 4.0, 6.0, 0.20, 0.34, 14), Vector3(0, 0, -0.80), _mat_gold_trim)
-	var knob := SphereMesh.new()
-	knob.radius = 0.17
-	knob.height = 0.34
-	for side in [-1.0, 1.0]:
-		# Back posts, armrests and front posts, each topped with a turned knob
-		for post: Array in [[1.35, -0.82, 4.35, 0.14], [1.32, 0.95, 2.05, 0.13]]:
-			var leg := CylinderMesh.new()
-			leg.top_radius = post[3] * 0.85
-			leg.bottom_radius = post[3]
-			leg.height = post[2]
-			leg.radial_segments = 12
-			_add_mesh(throne, leg, Vector3(side * post[0], post[2] * 0.5, post[1]), wood)
-			_add_mesh(throne, knob, Vector3(side * post[0], post[2] + 0.12, post[1]), _mat_gold_trim)
-		_add_box_mesh(throne, Vector3(side * 1.32, 1.98, 0.06), Vector3(0.34, 0.15, 1.85), Vector3.ZERO, wood)
-	_add_mesh(throne, knob, Vector3(0, 6.15, -0.80), _mat_gold_trim).scale = Vector3.ONE * 1.3
+	var glb_throne := WorldAssets.load_model_glb("sleigh_throne")
+	if glb_throne != null:
+		WorldAssets.normalize_prop_to_height(glb_throne, 6.2, true)
+		throne.add_child(glb_throne)
+		# Soft warm rim light highlighting the cursed iron runners & velvet seat
+		var t_light := OmniLight3D.new()
+		t_light.position = Vector3(0.0, 2.8, 1.8)
+		t_light.light_color = Color(1.0, 0.64, 0.30)
+		t_light.light_energy = 1.35
+		t_light.omni_range = 9.0
+		t_light.shadow_enabled = false
+		throne.add_child(t_light)
+	else:
+		var wood := StandardMaterial3D.new()
+		wood.albedo_color = Color(0.055, 0.032, 0.022)
+		wood.roughness = 0.55
+		# Seat on a moulded base
+		_add_box_mesh(throne, Vector3(0, 0.12, 0.1), Vector3(3.1, 0.24, 2.3), Vector3.ZERO, wood)
+		_add_box_mesh(throne, Vector3(0, 0.72, 0.1), Vector3(2.7, 1.0, 1.9), Vector3.ZERO, wood)
+		_add_box_mesh(throne, Vector3(0, 1.28, 0.1), Vector3(2.9, 0.14, 2.1), Vector3.ZERO, _mat_gold_trim)
+		var cushion := SphereMesh.new()
+		cushion.radius = 1.0
+		cushion.height = 2.0
+		_add_mesh(throne, cushion, Vector3(0, 1.38, 0.15), _mat_crimson_cloth).scale = Vector3(1.22, 0.24, 0.92)
+		# High back under a pointed arch
+		_add_box_mesh(throne, Vector3(0, 2.75, -0.82), Vector3(2.5, 2.9, 0.22), Vector3.ZERO, wood)
+		_add_box_mesh(throne, Vector3(0, 2.85, -0.68), Vector3(1.75, 2.5, 0.10), Vector3.ZERO, _mat_crimson_cloth)
+		var gable := PrismMesh.new()
+		gable.size = Vector3(2.5, 1.7, 0.22)
+		_add_mesh(throne, gable, Vector3(0, 5.05, -0.82), wood)
+		_add_mesh(throne, WorldAssets.build_pointed_gothic_arch_mesh(2.55, 4.0, 6.0, 0.20, 0.34, 14), Vector3(0, 0, -0.80), _mat_gold_trim)
+		var knob := SphereMesh.new()
+		knob.radius = 0.17
+		knob.height = 0.34
+		for side in [-1.0, 1.0]:
+			for post: Array in [[1.35, -0.82, 4.35, 0.14], [1.32, 0.95, 2.05, 0.13]]:
+				var leg := CylinderMesh.new()
+				leg.top_radius = post[3] * 0.85
+				leg.bottom_radius = post[3]
+				leg.height = post[2]
+				leg.radial_segments = 12
+				_add_mesh(throne, leg, Vector3(side * post[0], post[2] * 0.5, post[1]), wood)
+				_add_mesh(throne, knob, Vector3(side * post[0], post[2] + 0.12, post[1]), _mat_gold_trim)
+			_add_box_mesh(throne, Vector3(side * 1.32, 1.98, 0.06), Vector3(0.34, 0.15, 1.85), Vector3.ZERO, wood)
+		_add_mesh(throne, knob, Vector3(0, 6.15, -0.80), _mat_gold_trim).scale = Vector3.ONE * 1.3
 	_add_snow_cap(throne, Vector3(0, 0.02, 1.35), Vector3(1.7, 0.16, 0.45), 0.0)
 	# Presents he never handed out, stacked beside the seat
 	var gifts := [[Vector3(-2.35, 0.32, 0.2), 0.64, 0.3, Color(0.34, 0.02, 0.03)], [Vector3(-2.25, 0.84, 0.15), 0.42, 1.0, Color(0.03, 0.14, 0.09)], [Vector3(2.4, 0.28, 0.45), 0.56, -0.4, Color(0.03, 0.14, 0.09)], [Vector3(2.5, 0.22, -0.4), 0.44, 0.7, Color(0.45, 0.42, 0.36)]]
@@ -824,33 +845,72 @@ func _add_clustered_pier(parent: Node3D, base_pos: Vector3, height: float, width
 	_add_box_mesh(parent, base_pos + Vector3(0, height + 0.25, 0), Vector3(width * 1.32, 0.5, width * 1.32), Vector3.ZERO, _mat_stone_trimmed)
 
 
+func _place_chandelier(parent: Node3D, hang_pos: Vector3, height: float) -> Node3D:
+	var ch := WorldAssets.load_prop("Chandelier_03")
+	if ch == null:
+		return null
+	var pivot := Node3D.new()
+	pivot.position = hang_pos
+	parent.add_child(pivot)
+	WorldAssets.normalize_prop_to_height(ch, height, false)
+	ch.position.y -= height * 0.5
+	pivot.add_child(ch)
+	var l := OmniLight3D.new()
+	l.position = Vector3(0.0, -height * 0.65, 0.0)
+	l.light_color = Color(1.0, 0.64, 0.28)
+	l.light_energy = 3.2
+	l.omni_range = 14.0
+	l.shadow_enabled = false
+	pivot.add_child(l)
+	if _yard != null:
+		_yard._add_swing(pivot, hang_pos, 2.2, null)
+	return pivot
+
+
+func _place_gargoyle(parent: Node3D, pos: Vector3, height: float, rot_y: float) -> void:
+	var g := WorldAssets.load_model_glb("cathedral_gargoyle")
+	if g == null:
+		return
+	WorldAssets.normalize_prop_to_height(g, height, true)
+	g.position = pos
+	g.rotation.y = rot_y
+	for mi in g.find_children("*", "MeshInstance3D", true, false):
+		(mi as MeshInstance3D).material_override = _mat_stone_mid
+	parent.add_child(g)
+
+
 func _add_brazier(parent: Node3D, pos: Vector3, zone: String, scale_f: float) -> void:
 	var b := Node3D.new()
 	b.position = pos
 	b.scale = Vector3.ONE * scale_f
 	parent.add_child(b)
 
-	var ped := MeshInstance3D.new()
-	var pm := CylinderMesh.new()
-	pm.top_radius = 0.34
-	pm.bottom_radius = 0.48
-	pm.height = 0.92
-	pm.radial_segments = 12
-	ped.mesh = pm
-	ped.position = Vector3(0, 0.46, 0)
-	ped.material_override = _mat_stone_dark
-	b.add_child(ped)
+	var glb_brazier := WorldAssets.load_model_glb("gothic_brazier")
+	if glb_brazier != null:
+		WorldAssets.normalize_prop_to_height(glb_brazier, 1.34, true)
+		b.add_child(glb_brazier)
+	else:
+		var ped := MeshInstance3D.new()
+		var pm := CylinderMesh.new()
+		pm.top_radius = 0.34
+		pm.bottom_radius = 0.48
+		pm.height = 0.92
+		pm.radial_segments = 12
+		ped.mesh = pm
+		ped.position = Vector3(0, 0.46, 0)
+		ped.material_override = _mat_stone_dark
+		b.add_child(ped)
 
-	var bowl := MeshInstance3D.new()
-	var bm := CylinderMesh.new()
-	bm.top_radius = 0.64
-	bm.bottom_radius = 0.28
-	bm.height = 0.44
-	bm.radial_segments = 16
-	bowl.mesh = bm
-	bowl.position = Vector3(0, 1.08, 0)
-	bowl.material_override = _mat_iron
-	b.add_child(bowl)
+		var bowl := MeshInstance3D.new()
+		var bm := CylinderMesh.new()
+		bm.top_radius = 0.64
+		bm.bottom_radius = 0.28
+		bm.height = 0.44
+		bm.radial_segments = 16
+		bowl.mesh = bm
+		bowl.position = Vector3(0, 1.08, 0)
+		bowl.material_override = _mat_iron
+		b.add_child(bowl)
 
 	# Glowing ember bed inside iron bowl
 	var ember := StandardMaterial3D.new()

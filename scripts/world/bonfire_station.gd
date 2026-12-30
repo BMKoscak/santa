@@ -214,60 +214,72 @@ func _build_structure() -> void:
 	sword_root.rotation_degrees = Vector3(14.0, -22.0, -17.0)
 	add_child(sword_root)
 
-	# Slightly twisted coiled segments forming blade spine
-	for i in range(6):
-		var seg := MeshInstance3D.new()
-		var seg_mesh := BoxMesh.new()
-		var frac: float = float(i) / 5.0
-		seg_mesh.size = Vector3(lerpf(0.095, 0.13, frac), 0.26, 0.032)
-		seg.mesh = seg_mesh
-		seg.position = Vector3(sin(frac * PI * 1.4) * 0.03, 0.14 + float(i) * 0.22, 0.0)
-		seg.rotation.y = frac * 0.65
-		seg.material_override = iron_mat
-		sword_root.add_child(seg)
+	var glb_sword := WorldAssets.load_model_glb("coiled_hearth_sword")
+	if glb_sword != null:
+		WorldAssets.normalize_prop_to_height(glb_sword, 1.95, true)
+		for mi in glb_sword.find_children("*", "MeshInstance3D", true, false):
+			var mesh_i := mi as MeshInstance3D
+			var mn := String(mesh_i.name)
+			if mn == "EmberCore" or mn == "RingPommel":
+				mesh_i.material_override = _rune_mat
+			else:
+				mesh_i.material_override = iron_mat
+		sword_root.add_child(glb_sword)
+	else:
+		# Slightly twisted coiled segments forming blade spine
+		for i in range(6):
+			var seg := MeshInstance3D.new()
+			var seg_mesh := BoxMesh.new()
+			var frac: float = float(i) / 5.0
+			seg_mesh.size = Vector3(lerpf(0.095, 0.13, frac), 0.26, 0.032)
+			seg.mesh = seg_mesh
+			seg.position = Vector3(sin(frac * PI * 1.4) * 0.03, 0.14 + float(i) * 0.22, 0.0)
+			seg.rotation.y = frac * 0.65
+			seg.material_override = iron_mat
+			sword_root.add_child(seg)
 
-	# Glowing ember fuller core running up blade
-	var rune_core := MeshInstance3D.new()
-	var rc_mesh := BoxMesh.new()
-	rc_mesh.size = Vector3(0.032, 1.15, 0.042)
-	rune_core.mesh = rc_mesh
-	rune_core.position = Vector3(0.0, 0.68, 0.0)
-	rune_core.material_override = _rune_mat
-	sword_root.add_child(rune_core)
+		# Glowing ember fuller core running up blade
+		var rune_core := MeshInstance3D.new()
+		var rc_mesh := BoxMesh.new()
+		rc_mesh.size = Vector3(0.032, 1.15, 0.042)
+		rune_core.mesh = rc_mesh
+		rune_core.position = Vector3(0.0, 0.68, 0.0)
+		rune_core.material_override = _rune_mat
+		sword_root.add_child(rune_core)
 
-	# Spiral iron crossguard
-	var guard := MeshInstance3D.new()
-	var gmesh := TorusMesh.new()
-	gmesh.inner_radius = 0.11
-	gmesh.outer_radius = 0.15
-	guard.mesh = gmesh
-	guard.position = Vector3(0, 1.38, 0)
-	guard.rotation_degrees = Vector3(90, 0, 20)
-	guard.scale = Vector3(1.8, 0.55, 0.7)
-	guard.material_override = iron_mat
-	sword_root.add_child(guard)
+		# Spiral iron crossguard
+		var guard := MeshInstance3D.new()
+		var gmesh := TorusMesh.new()
+		gmesh.inner_radius = 0.11
+		gmesh.outer_radius = 0.15
+		guard.mesh = gmesh
+		guard.position = Vector3(0, 1.38, 0)
+		guard.rotation_degrees = Vector3(90, 0, 20)
+		guard.scale = Vector3(1.8, 0.55, 0.7)
+		guard.material_override = iron_mat
+		sword_root.add_child(guard)
 
-	# Grip
-	var grip := MeshInstance3D.new()
-	var gr_mesh := CylinderMesh.new()
-	gr_mesh.top_radius = 0.032
-	gr_mesh.bottom_radius = 0.038
-	gr_mesh.height = 0.44
-	grip.mesh = gr_mesh
-	grip.position = Vector3(0, 1.62, 0)
-	grip.material_override = char_wood_mat
-	sword_root.add_child(grip)
+		# Grip
+		var grip := MeshInstance3D.new()
+		var gr_mesh := CylinderMesh.new()
+		gr_mesh.top_radius = 0.032
+		gr_mesh.bottom_radius = 0.038
+		gr_mesh.height = 0.44
+		grip.mesh = gr_mesh
+		grip.position = Vector3(0, 1.62, 0)
+		grip.material_override = char_wood_mat
+		sword_root.add_child(grip)
 
-	# Ring pommel
-	var pommel := MeshInstance3D.new()
-	var pm_mesh := TorusMesh.new()
-	pm_mesh.inner_radius = 0.045
-	pm_mesh.outer_radius = 0.072
-	pommel.mesh = pm_mesh
-	pommel.position = Vector3(0, 1.88, 0)
-	pommel.rotation_degrees = Vector3(0, 0, 90)
-	pommel.material_override = _rune_mat
-	sword_root.add_child(pommel)
+		# Ring pommel
+		var pommel := MeshInstance3D.new()
+		var pm_mesh := TorusMesh.new()
+		pm_mesh.inner_radius = 0.045
+		pm_mesh.outer_radius = 0.072
+		pommel.mesh = pm_mesh
+		pommel.position = Vector3(0, 1.88, 0)
+		pommel.rotation_degrees = Vector3(0, 0, 90)
+		pommel.material_override = _rune_mat
+		sword_root.add_child(pommel)
 
 	# Volumetric shader flame anchored directly over the coals!
 	var vf: Dictionary = WorldAssets.build_volumetric_flame(1.38, 0.56, Color(1.0, 0.46, 0.12), 2.15, 1.65)

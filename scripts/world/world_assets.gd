@@ -98,6 +98,15 @@ static func load_prop(asset_id: String) -> Node3D:
 	return null
 
 
+static func load_model_glb(model_name: String) -> Node3D:
+	var res_path: String = "res://assets/models/" + model_name + ".glb"
+	if ResourceLoader.exists(res_path):
+		var packed := ResourceLoader.load(res_path) as PackedScene
+		if packed:
+			return packed.instantiate() as Node3D
+	return null
+
+
 static func normalize_prop_to_height(node: Node3D, target_height: float, align_bottom_zero: bool = true) -> void:
 	if node == null:
 		return

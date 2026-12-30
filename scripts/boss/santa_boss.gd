@@ -9,6 +9,13 @@ const SWINGS := {
 	"frostfire_cross_wave": [[0.0, 0.52, 0.82, 1.0], [0.88, 1.05, 1.36, -1.0]],
 	"execution_flurry": [[0.0, 0.40, 0.62, 1.0], [0.63, 0.67, 0.92, -1.0], [0.93, 0.97, 1.24, 1.0]],
 }
+const ATTACK_WARNINGS: Dictionary = {
+	"glacial_sweep": ["cone", 5.8, 1.955, 0.62],
+	"gift_volley": ["cone", 8.5, 1.292, 0.58],
+	"cinder_fury": ["cone", 6.0, 1.815, 0.45],
+	"frostfire_cross_wave": ["line", 2.6, 15.0, 0.52],
+	"execution_flurry": ["cone", 6.0, 2.094, 0.40],
+}
 const SKIRT_TOP: float = 1.92
 const STEP_LENGTH: float = 1.75
 const BOSS_NAME := "SAINT NICHOLAS"
@@ -88,6 +95,10 @@ var _sp_beard := BodyMotion.new()
 var _sp_lantern := BodyMotion.new()
 var _skirt_pivot: Node3D
 var _beard_pivot: Node3D
+var _beard_multimesh: MultiMeshInstance3D
+var _beard_spring_angles := PackedVector3Array()
+var _beard_spring_velocities := PackedVector3Array()
+var _beard_spring_seeds := PackedFloat32Array()
 var _lantern_pivot: Node3D
 var _lantern_scale := Vector3.ONE
 var _feet: Array[Node3D] = []
@@ -104,6 +115,7 @@ var _last_attack: String = ""
 var _attack_counter: int = 0
 var _heal_punish_queued: bool = false
 var _heal_punish_cooldown: float = 0.0
+var _cutscene_pose: String = ""
 
 # Current attack deterministic runner
 var _current_attack: String = ""
@@ -111,6 +123,7 @@ var _attack_time: float = 0.0
 var _attack_beat: int = -1
 var _beat_flags: Dictionary = {}
 var _swing_hit_resolved: Dictionary = {}
+var _sweep_fx_mask: int = 0
 var _rush_dir: Vector3 = Vector3.BACK
 var _dive_target: Vector3 = Vector3.ZERO
 var _dive_start_pos: Vector3 = Vector3.ZERO
@@ -139,6 +152,7 @@ var _weapon_debug_area: Area3D = null
 
 # Rest poses captured once after build_santa_visual()
 var _rest_body_pos: Vector3 = Vector3.ZERO
+var _rest_body_rot: Vector3 = Vector3.ZERO
 var _rest_torso_rot: Vector3 = Vector3.ZERO
 var _rest_head_rot: Vector3 = Vector3.ZERO
 var _rest_rarm_rot: Vector3 = Vector3.ZERO
@@ -214,6 +228,7 @@ func _build_visuals() -> void:
 	_build_motion_parts()
 	if _body_pivot != null:
 		_rest_body_pos = _body_pivot.position
+		_rest_body_rot = _body_pivot.rotation
 	if _torso_pivot != null:
 		_rest_torso_rot = _torso_pivot.rotation
 	if _head_pivot != null:
@@ -350,6 +365,10 @@ func get_naughty_list_report() -> Dictionary:
 
 
 ## Ends a skipped or finished phase cutscene and hands him back to his AI.
+func set_cutscene_pose(pose_id: String) -> void:
+	_cutscene_pose = pose_id
+
+
 func finish_transition() -> void:
 	if _state != State.TRANSITION:
 		return
@@ -367,6 +386,7 @@ func reset_boss() -> void:
 	if _naughty_list != null:
 		_naughty_list.reset()
 	ModelFactory.reset_santa_beard(_visual_root)
+	_reset_beard_springs()
 	hp = max_hp
 	posture = 0.0
 	phase = 1
@@ -380,6 +400,7 @@ func reset_boss() -> void:
 	_attack_beat = -1
 	_beat_flags.clear()
 	_swing_hit_resolved.clear()
+	_sweep_fx_mask = 0
 	_time_since_posture_hit = 0.0
 	_attack_cooldown = 1.0
 	_last_attack = ""
@@ -638,6 +659,66 @@ func _physics_process(delta: float) -> void:
 			global_position.z = ARENA_CENTER.z + clamped.y
 
 	_update_procedural_pose(delta)
+
+
+func _apply_cutscene_pose() -> bool:
+	if not GameBus.cinematic_active or _cutscene_pose.is_empty():
+		return false
+	var b := sin(_idle_clock * 1.8) * 0.04
+	_pose_lerp_speed = 6.2
+	match _cutscene_pose:
+		"throne_brood":
+			_target_body_pos = _rest_body_pos + Vector3(0.0, -0.78, 0.0)
+			_target_body_rot = Vector3(-0.18, 0.0, 0.0)
+			_target_torso_rot = _rest_torso_rot + Vector3(-0.30 + b, 0.0, 0.0)
+			_target_head_rot = _rest_head_rot + Vector3(-0.34 + b * 0.5, 0.0, 0.0)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(0.28, 0.0, 0.24)
+			_target_larm_rot = _rest_larm_rot + Vector3(0.32, 0.14, -0.18)
+			_target_weapon_rot = _rest_weapon_rot + Vector3(-0.16, 0.0, 0.0)
+		"inspect_list":
+			_target_body_pos = _rest_body_pos + Vector3(0.0, -0.18, 0.0)
+			_target_body_rot = Vector3(0.0, 0.0, 0.0)
+			_target_torso_rot = _rest_torso_rot + Vector3(-0.08 + b, -0.14, 0.0)
+			_target_head_rot = _rest_head_rot + Vector3(0.08, 0.08, -0.06)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(-0.14, 0.0, 0.26)
+			_target_larm_rot = _rest_larm_rot + Vector3(1.18, 0.28, -0.34)
+			_target_weapon_rot = _rest_weapon_rot + Vector3(-0.08, 0.0, 0.10)
+		"crook_slam":
+			_target_body_pos = _rest_body_pos + Vector3(0.0, -0.32, -0.18)
+			_target_body_rot = Vector3(-0.10, 0.0, 0.0)
+			_target_torso_rot = _rest_torso_rot + Vector3(-0.28, 0.0, 0.0)
+			_target_head_rot = _rest_head_rot + Vector3(0.16, 0.0, 0.0)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(0.62, -0.08, 0.22)
+			_target_larm_rot = _rest_larm_rot + Vector3(0.24, 0.10, -0.34)
+			_target_weapon_rot = _rest_weapon_rot + Vector3(-0.72, 0.0, 0.0)
+		"furnace_roar":
+			var tr := sin(_idle_clock * 38.0) * 0.03
+			_target_body_pos = _rest_body_pos + Vector3(0.0, 0.12, 0.0)
+			_target_body_rot = Vector3(0.08, 0.0, 0.0)
+			_target_torso_rot = _rest_torso_rot + Vector3(0.36 + tr, 0.0, tr)
+			_target_head_rot = _rest_head_rot + Vector3(0.46, tr, 0.0)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(1.38, 0.0, 0.88)
+			_target_larm_rot = _rest_larm_rot + Vector3(1.22, 0.0, -0.84)
+			_target_weapon_rot = _rest_weapon_rot + Vector3(0.32, 0.0, 0.25)
+		"eclipse_summon":
+			_target_body_pos = _rest_body_pos + Vector3(0.0, 0.18, 0.0)
+			_target_body_rot = Vector3(0.04, 0.0, 0.0)
+			_target_torso_rot = _rest_torso_rot + Vector3(0.24, 0.0, 0.0)
+			_target_head_rot = _rest_head_rot + Vector3(0.44, 0.0, 0.0)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(2.25, -0.18, 0.20)
+			_target_larm_rot = _rest_larm_rot + Vector3(2.05, 0.18, -0.20)
+			_target_weapon_rot = _rest_weapon_rot + Vector3(0.40, 0.0, 0.0)
+		"dawn_kneel":
+			_target_body_pos = _rest_body_pos + Vector3(0.0, -0.98, 0.0)
+			_target_body_rot = Vector3(-0.26, 0.0, 0.04)
+			_target_torso_rot = _rest_torso_rot + Vector3(-0.34 + b * 0.5, 0.0, 0.0)
+			_target_head_rot = _rest_head_rot + Vector3(0.22, 0.0, 0.08)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(0.72, 0.0, 0.52)
+			_target_larm_rot = _rest_larm_rot + Vector3(0.64, 0.0, -0.48)
+			_target_weapon_rot = _rest_weapon_rot + Vector3(-0.38, 0.0, 0.26)
+		_:
+			return false
+	return true
 
 
 func _tick_dormant(_delta: float) -> void:
@@ -1014,6 +1095,9 @@ func _start_attack(attack_id: String) -> void:
 	if flat_dir.length_squared() < 0.01:
 		flat_dir = -global_transform.basis.z
 	flat_dir = flat_dir.normalized()
+	var warning: Array = ATTACK_WARNINGS.get(attack_id, [])
+	if not warning.is_empty():
+		GameBus.telegraph_requested.emit(str(warning[0]), global_position + Vector3(0.0, 0.05, 0.0), flat_dir, float(warning[1]), float(warning[2]), float(warning[3]), phase)
 
 	match attack_id:
 		"permafrost_guillotine":
@@ -1094,22 +1178,30 @@ func _atk_glacial_sweep(delta: float) -> void:
 		if p != null:
 			_turn_toward(p.global_position, delta, 4.0)
 		_set_glint(lerpf(0.0, 4.0, maxf(0.0, (t - 0.35) / 0.27)), PHASE_1_TRAIL)
-		_target_body_pos = _rest_body_pos + Vector3(0, -0.1, 0)
-		_target_torso_rot = _rest_torso_rot + Vector3(0.08, -0.82, 0.0)
-		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.35, -0.85, 0.92)
-		_target_larm_rot = _rest_larm_rot + Vector3(0.2, 0.4, -0.3)
-		_target_weapon_rot = _rest_weapon_rot + Vector3(0.0, -0.4, 0.7)
+		var draw := smoothstep(0.0, 0.42, t)
+		_target_body_pos = _rest_body_pos + Vector3(0.0, -0.18 * draw, 0.16 * draw)
+		_target_body_rot = _rest_body_rot + Vector3(-0.06 * draw, -0.18 * draw, 0.0)
+		_target_torso_rot = _rest_torso_rot + Vector3(0.10, -0.94, 0.0)
+		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.38, -0.92, 0.98)
+		_target_larm_rot = _rest_larm_rot + Vector3(0.25, 0.48, -0.36)
+		_target_weapon_rot = _rest_weapon_rot + Vector3(0.0, -0.48, 0.78)
 	elif t < 0.92:
-		_once("gs1_sfx", func():
+		if _claim_once("gs1_sfx"):
 			GameBus.sfx_requested.emit("boss_swing", global_position, 0.96, 0.0)
-		)
 		_set_trail_state(true, _get_phase_trail_color(phase), 2.8)
 		_set_glint(0.0, Color.WHITE)
 		_lunge_forward(delta, 7.2)
-		_target_torso_rot = _rest_torso_rot + Vector3(0.18, 0.92, 0.0)
-		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.1, 1.05, 0.25)
-		_target_larm_rot = _rest_larm_rot + Vector3(-0.2, 0.0, -0.4)
+		_target_body_rot = _rest_body_rot + Vector3(-0.12, 0.30, 0.0)
+		_target_body_pos = _rest_body_pos + Vector3(0.0, -0.20, -0.18)
+		_target_torso_rot = _rest_torso_rot + Vector3(0.20, 1.02, 0.0)
+		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.08, 1.12, 0.32)
+		_target_larm_rot = _rest_larm_rot + Vector3(-0.24, 0.10, -0.46)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(0.25, 0.35, -0.55)
+		if (_sweep_fx_mask & 1) == 0:
+			_sweep_fx_mask |= 1
+			var fwd := -global_transform.basis.z
+			GameBus.vfx_requested.emit("dodge_snow", global_position + Vector3(0.0, 0.10, 0.0), -fwd, 0.92)
+			GameBus.vfx_requested.emit("spark_hit", _weapon_tip.global_position if _weapon_tip != null else global_position + fwd * 2.0 + Vector3(0.0, 2.0, 0.0), fwd, 0.9)
 		_check_weapon_hit_player("gs1", 26.0, 22.0, true, false, false, 4.9, _phase_element())
 	elif t < 1.32:
 		_set_trail_state(false, _get_phase_trail_color(phase), 2.4)
@@ -1120,15 +1212,22 @@ func _atk_glacial_sweep(delta: float) -> void:
 		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.45, 0.92, 0.45)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(-0.2, 0.35, -0.68)
 	elif t < 1.62:
-		_once("gs2_sfx", func():
+		if _claim_once("gs2_sfx"):
 			GameBus.sfx_requested.emit("boss_swing", global_position, 1.06, 0.5)
-		)
 		_set_trail_state(true, _get_phase_trail_color(phase), 3.1)
 		_set_glint(0.0, Color.WHITE)
 		_lunge_forward(delta, 8.2)
-		_target_torso_rot = _rest_torso_rot + Vector3(0.2, -0.98, 0.0)
-		_target_rarm_rot = _rest_rarm_rot + Vector3(0.1, -1.02, 0.85)
+		_target_body_rot = _rest_body_rot + Vector3(-0.16, -0.34, 0.0)
+		_target_body_pos = _rest_body_pos + Vector3(0.0, -0.22, -0.22)
+		_target_torso_rot = _rest_torso_rot + Vector3(0.22, -1.04, 0.0)
+		_target_rarm_rot = _rest_rarm_rot + Vector3(0.12, -1.12, 0.92)
+		_target_larm_rot = _rest_larm_rot + Vector3(-0.12, -0.12, 0.42)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(0.35, -0.4, 0.72)
+		if (_sweep_fx_mask & 2) == 0:
+			_sweep_fx_mask |= 2
+			var fwd := -global_transform.basis.z
+			GameBus.vfx_requested.emit("dodge_snow", global_position + Vector3(0.0, 0.10, 0.0), -fwd, 1.0)
+			GameBus.vfx_requested.emit("spark_hit", _weapon_tip.global_position if _weapon_tip != null else global_position + fwd * 2.0 + Vector3(0.0, 2.0, 0.0), fwd, 1.0)
 		_check_weapon_hit_player("gs2", 30.0, 24.0, true, true, false, 5.2, _phase_element())
 	elif t < 2.25:
 		_set_trail_state(false, _get_phase_trail_color(phase), 2.4)
@@ -1142,12 +1241,13 @@ func _atk_permafrost_guillotine(delta: float) -> void:
 	var t := _attack_time
 	_pose_lerp_speed = 12.0
 	if t < 0.92:
+		var raise := smoothstep(0.0, 0.58, t)
 		_set_glint(lerpf(0.0, 5.2, maxf(0.0, (t - 0.55) / 0.37)), PHASE_1_TRAIL)
-		_target_body_pos = _rest_body_pos + Vector3(0, 0.25 * (t / 0.92), 0)
-		_target_torso_rot = _rest_torso_rot + Vector3(0.32, 0.0, 0.0)
-		_target_head_rot = _rest_head_rot + Vector3(0.20, 0.0, 0.0)
-		_target_rarm_rot = _rest_rarm_rot + Vector3(2.15, 0.0, 0.22)
-		_target_larm_rot = _rest_larm_rot + Vector3(1.95, 0.0, -0.18)
+		_target_body_pos = _rest_body_pos + Vector3(0.0, 0.25 * raise, 0.08 * raise)
+		_target_torso_rot = _rest_torso_rot + Vector3(0.34, -0.08, 0.0)
+		_target_head_rot = _rest_head_rot + Vector3(0.22, 0.0, 0.0)
+		_target_rarm_rot = _rest_rarm_rot + Vector3(2.18, -0.12, 0.24)
+		_target_larm_rot = _rest_larm_rot + Vector3(1.98, 0.12, -0.20)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(0.35, 0.0, 0.0)
 	elif t < 1.18:
 		_set_trail_state(true, _get_phase_trail_color(phase), 3.4)
@@ -1159,14 +1259,20 @@ func _atk_permafrost_guillotine(delta: float) -> void:
 		_target_larm_rot = _rest_larm_rot + Vector3(0.85, 0.0, -0.1)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(-1.05, 0.0, 0.0)
 		_check_weapon_hit_player("pg_slam", 36.0, 28.0, true, true, false, 5.4, "frost")
-		_once("pg_impact", func():
+		if _claim_once("pg_impact"):
 			var fwd := -global_transform.basis.z
 			var slam_pos := global_position + fwd * 3.2
 			GameBus.sfx_requested.emit("boss_slam", slam_pos, 0.94, 1.0)
 			GameBus.vfx_requested.emit("frost_nova", slam_pos + Vector3(0, 0.2, 0), Vector3.UP, 1.05)
 			GameBus.camera_juice_requested.emit(0.5, 0.04, 0.55, 0.35, slam_pos)
 			_spawn_hazard("ice_spike_line", slam_pos, slam_pos + fwd * 18.0, fwd, 2.4, 18.0, 0.18, 28.0, 20.0, phase)
-		)
+	elif t < 1.38:
+		velocity = Vector3.ZERO
+		_target_body_pos = _rest_body_pos + Vector3(0.0, -0.34, -0.23)
+		_target_torso_rot = _rest_torso_rot + Vector3(-0.50, 0.0, 0.0)
+		_target_rarm_rot = _rest_rarm_rot + Vector3(0.88, 0.0, 0.08)
+		_target_larm_rot = _rest_larm_rot + Vector3(0.78, 0.0, -0.08)
+		_target_weapon_rot = _rest_weapon_rot + Vector3(-1.08, 0.0, 0.0)
 	elif t < 1.95:
 		_set_trail_state(false, _get_phase_trail_color(phase), 2.4)
 		_target_body_pos = _rest_body_pos + Vector3(0, -0.22, -0.1)
@@ -1186,7 +1292,7 @@ func _atk_hoarfrost_stomp(_delta: float) -> void:
 		_target_larm_rot = _rest_larm_rot + Vector3(-0.45, 0.0, -0.55)
 		_set_glint(lerpf(0.0, 3.0, t / 0.85), PHASE_1_TRAIL)
 	elif t < 1.15:
-		_once("hf_stomp", func():
+		if _claim_once("hf_stomp"):
 			_set_glint(0.0, Color.WHITE)
 			GameBus.sfx_requested.emit("boss_slam", global_position, 0.86, 1.5)
 			GameBus.sfx_requested.emit("ice_shatter", global_position, 0.92, 0.0)
@@ -1197,9 +1303,14 @@ func _atk_hoarfrost_stomp(_delta: float) -> void:
 			GameBus.camera_juice_requested.emit(0.55, 0.04, 0.62, 0.4, global_position)
 			_check_aoe_hit_player("hf_aoe", global_position, 6.2, 26.0, 22.0, "frost")
 			_spawn_hazard("shockwave_ring", global_position, global_position, Vector3.BACK, 13.5, 11.5, 0.08, 22.0, 16.0, phase)
-		)
 		_target_body_pos = _rest_body_pos + Vector3(0, -0.45, -0.15)
 		_target_torso_rot = _rest_torso_rot + Vector3(-0.36, 0.0, -0.08)
+	elif t < 1.38:
+		velocity = Vector3.ZERO
+		_target_body_pos = _rest_body_pos + Vector3(0.0, -0.43, -0.14)
+		_target_torso_rot = _rest_torso_rot + Vector3(-0.38, 0.0, -0.08)
+		_target_rarm_rot = _rest_rarm_rot + Vector3(0.62, 0.0, 0.1)
+		_target_larm_rot = _rest_larm_rot + Vector3(0.52, 0.0, -0.1)
 	elif t < 1.85:
 		_apply_idle_pose()
 	else:
@@ -1219,7 +1330,7 @@ func _atk_gift_volley(delta: float) -> void:
 		_target_rarm_rot = _rest_rarm_rot + Vector3(0.3, 0.0, 0.4)
 		_set_glint(3.2 * (t / 0.58), PHASE_1_TRAIL)
 	elif t < 1.25:
-		_once("gv_cast", func():
+		if _claim_once("gv_cast"):
 			_set_glint(0.0, Color.WHITE)
 			GameBus.sfx_requested.emit("frost_cast", global_position, 1.0, 0.0)
 			GameBus.sfx_requested.emit("sleigh_bells", global_position, 1.15, -4.0)
@@ -1229,7 +1340,6 @@ func _atk_gift_volley(delta: float) -> void:
 				var dir := base_dir.rotated(Vector3.UP, deg_to_rad(spread_deg))
 				var vel := dir * 13.5 + Vector3(0.0, 2.2, 0.0)
 				_spawn_projectile("frost_gift", origin + dir * 1.4, vel, 22.0, 16.0, "frost", 4.2, 1.25)
-		)
 		_target_torso_rot = _rest_torso_rot + Vector3(-0.15, -0.35, 0.0)
 		_target_larm_rot = _rest_larm_rot + Vector3(0.85, 0.0, -0.85)
 	elif t < 1.75:
@@ -1249,9 +1359,8 @@ func _atk_heal_punish_impale(delta: float) -> void:
 		_target_rarm_rot = _rest_rarm_rot + Vector3(0.25, -0.4, 0.3)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(-0.95, 0.0, 0.0)
 	elif t < 0.88:
-		_once("hp_sfx", func():
+		if _claim_once("hp_sfx"):
 			GameBus.sfx_requested.emit("boss_swing", global_position, 1.28, 1.0)
-		)
 		_set_trail_state(true, _get_phase_trail_color(phase), 3.4)
 		_set_glint(0.0, Color.WHITE)
 		_lunge_along(delta, _rush_dir, 17.5)
@@ -1279,7 +1388,8 @@ func _atk_cinder_fury(delta: float) -> void:
 		_target_torso_rot = _rest_torso_rot + Vector3(0.15, -0.95, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.3, -0.8, 0.9)
 	elif t < 0.72:
-		_once("cf1_sfx", func(): GameBus.sfx_requested.emit("boss_swing", global_position, 1.05, 0.5))
+		if _claim_once("cf1_sfx"):
+			GameBus.sfx_requested.emit("boss_swing", global_position, 1.05, 0.5)
 		_set_trail_state(true, PHASE_2_TRAIL, 3.4)
 		_set_glint(0.0, Color.WHITE)
 		_lunge_forward(delta, 9.5)
@@ -1287,7 +1397,8 @@ func _atk_cinder_fury(delta: float) -> void:
 		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.1, 1.05, 0.25)
 		_check_weapon_hit_player("cf1", 26.0, 20.0, true, false, false, 5.0, "fire")
 	elif t < 1.15:
-		_once("cf2_sfx", func(): GameBus.sfx_requested.emit("boss_swing", global_position, 1.16, 1.0))
+		if _claim_once("cf2_sfx"):
+			GameBus.sfx_requested.emit("boss_swing", global_position, 1.16, 1.0)
 		_lunge_forward(delta, 8.5)
 		var spin := ((t - 0.72) / 0.43) * TAU
 		_target_body_rot = Vector3(0.0, spin, 0.0)
@@ -1306,7 +1417,7 @@ func _atk_cinder_fury(delta: float) -> void:
 		_target_larm_rot = _rest_larm_rot + Vector3(1.85, 0.0, -0.25)
 	elif t < 1.98:
 		global_position.y = 0.0
-		_once("cf3_slam", func():
+		if _claim_once("cf3_slam"):
 			var impact := global_position + (-global_transform.basis.z) * 2.2
 			GameBus.sfx_requested.emit("boss_slam", impact, 0.9, 1.5)
 			GameBus.sfx_requested.emit("coal_explode", impact, 1.0, 0.0)
@@ -1314,11 +1425,18 @@ func _atk_cinder_fury(delta: float) -> void:
 			GameBus.camera_juice_requested.emit(0.58, 0.05, 0.65, 0.45, impact)
 			_check_aoe_hit_player("cf3_aoe", impact, 5.8, 34.0, 28.0, "fire")
 			_spawn_hazard("shockwave_ring", impact, impact, Vector3.BACK, 14.0, 13.0, 0.06, 22.0, 16.0, 2)
-		)
 		_target_body_pos = _rest_body_pos + Vector3(0, -0.45, -0.25)
 		_target_torso_rot = _rest_torso_rot + Vector3(-0.52, 0.0, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(0.92, 0.0, 0.1)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(-1.05, 0.0, 0.0)
+	elif t < 2.18:
+		global_position.y = 0.0
+		velocity = Vector3.ZERO
+		_target_body_pos = _rest_body_pos + Vector3(0.0, -0.46, -0.24)
+		_target_body_rot = _rest_body_rot + Vector3(-0.16, 0.0, 0.0)
+		_target_torso_rot = _rest_torso_rot + Vector3(-0.54, 0.0, 0.0)
+		_target_rarm_rot = _rest_rarm_rot + Vector3(0.90, 0.0, 0.10)
+		_target_larm_rot = _rest_larm_rot + Vector3(0.76, 0.0, -0.08)
 	elif t < 2.55:
 		_set_trail_state(false, _get_phase_trail_color(phase), 2.4)
 		_apply_idle_pose()
@@ -1378,9 +1496,8 @@ func _atk_furnace_bull_rush(delta: float) -> void:
 		_target_weapon_rot = _rest_weapon_rot + Vector3(-1.32, 0.0, 0.0)
 		_smash_pillars_in_path(2.45)
 		_check_weapon_hit_player("bull_rush", 36.0, 30.0, true, true, false, 4.4, "fire")
-		_once("rush_sfx", func():
+		if _claim_once("rush_sfx"):
 			GameBus.sfx_requested.emit("boss_swing", global_position, 0.78, 1.5)
-		)
 	elif t < 2.55:
 		_set_trail_state(false, _get_phase_trail_color(phase), 2.4)
 		_set_glint(0.0, Color.WHITE)
@@ -1401,16 +1518,15 @@ func _atk_frostfire_cross_wave(delta: float) -> void:
 		_target_torso_rot = _rest_torso_rot + Vector3(0.1, -0.9, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.25, -0.85, 0.9)
 	elif t < 1.05:
-		_once("ff_frost", func():
+		if _claim_once("ff_frost"):
 			_set_trail_state(true, PHASE_1_TRAIL, 3.3)
 			GameBus.sfx_requested.emit("frost_cast", global_position, 1.05, 0.0)
 			var dir := -global_transform.basis.z
 			_spawn_projectile("frostfire_wave", global_position + dir * 2.0 + Vector3(0, 1.15, 0), dir * 16.5, 24.0, 18.0, "frost", 0.0, 0.2)
-		)
 		_target_torso_rot = _rest_torso_rot + Vector3(0.18, 0.95, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.05, 0.92, 0.35)
 	elif t < 1.48:
-		_once("ff_fire", func():
+		if _claim_once("ff_fire"):
 			if p != null:
 				_face_target_instant(p.global_position)
 			_set_trail_state(true, PHASE_2_TRAIL, 3.5)
@@ -1419,7 +1535,6 @@ func _atk_frostfire_cross_wave(delta: float) -> void:
 			for spread_deg in [-14.0, 14.0]:
 				var sdir := dir.rotated(Vector3.UP, deg_to_rad(spread_deg))
 				_spawn_projectile("frostfire_wave", global_position + sdir * 2.0 + Vector3(0, 1.15, 0), sdir * 17.5, 26.0, 20.0, "fire", 0.0, 0.15)
-		)
 		_target_torso_rot = _rest_torso_rot + Vector3(0.2, -0.95, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(0.05, -0.95, 0.85)
 	elif t < 1.98:
@@ -1449,9 +1564,8 @@ func _atk_sleigh_sky_dive(delta: float) -> void:
 		_target_torso_rot = _rest_torso_rot + Vector3(0.28, 0.0, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(2.15, 0.0, 0.38)
 		_target_larm_rot = _rest_larm_rot + Vector3(1.85, 0.0, -0.38)
-		_once("sky_launch", func():
+		if _claim_once("sky_launch"):
 			GameBus.vfx_requested.emit("phase3_eclipse", global_position + Vector3(0, 1.0, 0), Vector3.UP, 0.9)
-		)
 	elif t < 1.58:
 		# Track player while crimson reticle locks onto floor
 		global_position.y = 15.5 + sin(_idle_clock * 9.0) * 0.45
@@ -1463,10 +1577,9 @@ func _atk_sleigh_sky_dive(delta: float) -> void:
 				_dive_target = Vector3(flat.x, 0.0, flat.y)
 		global_position.x = lerpf(global_position.x, _dive_target.x, delta * 3.5)
 		global_position.z = lerpf(global_position.z, _dive_target.z, delta * 3.5)
-		_once("sky_telegraph", func():
+		if _claim_once("sky_telegraph"):
 			GameBus.telegraph_requested.emit("circle", _dive_target + Vector3(0, 0.05, 0), Vector3.FORWARD, 7.2, 0.0, 0.95, 3)
 			GameBus.sfx_requested.emit("sleigh_bells", _dive_target, 0.72, 1.5)
-		)
 		_target_torso_rot = _rest_torso_rot + Vector3(-0.65, 0.0, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(2.25, 0.0, 0.25)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(0.25, 0.0, 0.0)
@@ -1482,7 +1595,7 @@ func _atk_sleigh_sky_dive(delta: float) -> void:
 		_target_weapon_rot = _rest_weapon_rot + Vector3(-1.1, 0.0, 0.0)
 	elif t < 2.65:
 		global_position.y = 0.0
-		_once("sky_impact", func():
+		if _claim_once("sky_impact"):
 			_set_glint(0.0, Color.WHITE)
 			_set_trail_state(false, PHASE_3_TRAIL, 2.8)
 			GameBus.vfx_requested.emit("sky_dive_impact", global_position + Vector3(0, 0.3, 0), Vector3.UP, 1.6)
@@ -1492,7 +1605,6 @@ func _atk_sleigh_sky_dive(delta: float) -> void:
 			_check_aoe_hit_player("sky_aoe", global_position, 7.2, 42.0, 32.0, "eclipse")
 			_smash_pillars_in_path(6.8)
 			_spawn_hazard("shockwave_ring", global_position, global_position, Vector3.BACK, 19.5, 17.5, 0.06, 26.0, 20.0, 3)
-		)
 		_target_body_pos = _rest_body_pos + Vector3(0, -0.58, -0.22)
 		_target_torso_rot = _rest_torso_rot + Vector3(-0.56, 0.0, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(0.85, 0.0, 0.15)
@@ -1550,20 +1662,23 @@ func _atk_execution_flurry(delta: float) -> void:
 		_target_torso_rot = _rest_torso_rot + Vector3(0.1, -0.95, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.3, -0.85, 0.92)
 	elif t < 0.65:
-		_once("ef1", func(): GameBus.sfx_requested.emit("boss_swing", global_position, 1.08, 0.5))
+		if _claim_once("ef1"):
+			GameBus.sfx_requested.emit("boss_swing", global_position, 1.08, 0.5)
 		_set_trail_state(true, PHASE_3_TRAIL, 3.6)
 		_lunge_forward(delta, 9.0)
 		_target_torso_rot = _rest_torso_rot + Vector3(0.2, 0.98, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(-0.1, 1.05, 0.25)
 		_check_weapon_hit_player("ef1", 24.0, 18.0, true, false, false, 5.0, "eclipse")
 	elif t < 0.95:
-		_once("ef2", func(): GameBus.sfx_requested.emit("boss_swing", global_position, 1.18, 0.5))
+		if _claim_once("ef2"):
+			GameBus.sfx_requested.emit("boss_swing", global_position, 1.18, 0.5)
 		_lunge_forward(delta, 8.5)
 		_target_torso_rot = _rest_torso_rot + Vector3(0.2, -1.0, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(0.0, -1.02, 0.88)
 		_check_weapon_hit_player("ef2", 26.0, 20.0, true, false, false, 5.0, "eclipse")
 	elif t < 1.28:
-		_once("ef3", func(): GameBus.sfx_requested.emit("boss_swing", global_position, 1.25, 0.5))
+		if _claim_once("ef3"):
+			GameBus.sfx_requested.emit("boss_swing", global_position, 1.25, 0.5)
 		_lunge_forward(delta, 9.2)
 		_target_torso_rot = _rest_torso_rot + Vector3(0.28, 0.98, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(0.2, 0.88, 0.22)
@@ -1572,18 +1687,18 @@ func _atk_execution_flurry(delta: float) -> void:
 		# Dramatic glowing telegraphed pause before Execution Thrust!
 		_set_trail_state(false, PHASE_3_TRAIL, 3.0)
 		if p != null: _turn_toward(p.global_position, delta, 5.0)
-		_once("ef4_tel", func():
+		if _claim_once("ef4_tel"):
 			var fwd := -global_transform.basis.z
 			GameBus.telegraph_requested.emit("line", global_position + Vector3(0, 0.05, 0), fwd, 2.2, 13.0, 0.58, 3)
 			GameBus.sfx_requested.emit("sleigh_bells", global_position, 1.3, 0.0)
-		)
 		_set_glint(6.8, Color(1.0, 0.86, 0.35))
 		_target_body_pos = _rest_body_pos + Vector3(0, -0.3, 0.42)
 		_target_torso_rot = _rest_torso_rot + Vector3(-0.24, -0.5, 0.0)
 		_target_rarm_rot = _rest_rarm_rot + Vector3(0.35, -0.45, 0.3)
 		_target_weapon_rot = _rest_weapon_rot + Vector3(-1.02, 0.0, 0.0)
 	elif t < 2.24:
-		_once("ef4_sfx", func(): GameBus.sfx_requested.emit("boss_swing", global_position, 0.88, 2.0))
+		if _claim_once("ef4_sfx"):
+			GameBus.sfx_requested.emit("boss_swing", global_position, 0.88, 2.0)
 		_set_trail_state(true, Color(1.0, 0.22, 0.32), 4.6)
 		_set_glint(3.0, Color(1.0, 0.8, 0.25))
 		_lunge_forward(delta, 18.0)
@@ -1806,6 +1921,16 @@ func _apply_walk_pose(speed: float) -> void:
 func _build_motion_parts() -> void:
 	_skirt_pivot = BodyMotion.regroup(_body_pivot, "SkirtPivot", Vector3(0.0, SKIRT_TOP, 0.0), ["CoatSkirt", "CoatLining", "GoldBand", "Embroidery", "Hem", "FrontTrim"])
 	_beard_pivot = BodyMotion.regroup(_head_pivot, "BeardPivot", Vector3(0.0, 0.06, -0.20), ["Beard"])
+	_beard_multimesh = _visual_root.find_child("BeardMultiMesh", true, false) as MultiMeshInstance3D
+	if _beard_multimesh != null and _beard_multimesh.multimesh != null:
+		var count := _beard_multimesh.multimesh.instance_count
+		_beard_spring_angles.resize(count)
+		_beard_spring_velocities.resize(count)
+		_beard_spring_seeds.resize(count)
+		for i in range(count):
+			var seed := _beard_multimesh.multimesh.get_instance_custom_data(i).r
+			_beard_spring_seeds[i] = seed
+			_beard_multimesh.multimesh.set_instance_custom_data(i, Color(seed, 0.5, 0.5, 0.5))
 	for sfx in ["L", "R"]:
 		var foot := BodyMotion.regroup(_body_pivot, "Foot" + sfx, Vector3(-0.40 if sfx == "L" else 0.40, 0.0, 0.0), ["Boot_" + sfx, "BootToe_" + sfx])
 		if foot != null:
@@ -1839,6 +1964,7 @@ func _snap_springs() -> void:
 func _update_procedural_pose(delta: float) -> void:
 	if delta <= 0.0 or _body_pivot == null:
 		return
+	_apply_cutscene_pose()
 	# How he is really moving, whichever state moved him
 	var moved := (global_position - _last_pos) / delta
 	_last_pos = global_position
@@ -1962,6 +2088,7 @@ func _update_loose_parts(delta: float, yaw_rate: float) -> void:
 		var hang := Vector3(-tilt * 0.65 + _motion.z * 0.02, 0.0, -(_torso_pivot.rotation.z + _head_pivot.rotation.z) * 0.7 - _motion.x * 0.03 + yaw_rate * 0.03)
 		var b := _sp_beard.step(hang, 10.0, 0.24, delta)
 		_beard_pivot.rotation = Vector3(clampf(b.x, -0.10, 0.75), b.y, clampf(b.z, -0.5, 0.5))
+		_update_beard_springs(delta, yaw_rate, tilt)
 	if _lantern_pivot != null:
 		var hook := _lantern_pivot.global_position
 		var hv := ((hook - _last_hook) / delta).limit_length(16.0)
@@ -1970,15 +2097,58 @@ func _update_loose_parts(delta: float, yaw_rate: float) -> void:
 		_lantern_pivot.global_basis = Basis.from_euler(t.clampf(-1.1, 1.1)).scaled_local(_lantern_scale)
 
 
+func _update_beard_springs(delta: float, yaw_rate: float, tilt: float) -> void:
+	if _beard_multimesh == null or _beard_multimesh.multimesh == null:
+		return
+	var dt := clampf(delta, 0.0, 1.0 / 30.0)
+	if dt <= 0.0:
+		return
+	var severed: Dictionary = _beard_multimesh.get_meta("severed")
+	var attack_whip := clampf(_sp_torso.v.x * 0.026 + _sp_torso.v.y * 0.018, -0.22, 0.22) if _state == State.ATTACK else 0.0
+	var root_whip := clampf(-_motion.z * 0.025 + yaw_rate * 0.022 - tilt * 0.10 + attack_whip, -0.46, 0.46)
+	var side_whip := clampf(-_motion.x * 0.020 - yaw_rate * 0.014 + _sp_head.v.z * 0.022, -0.34, 0.34)
+	for i in range(_beard_spring_angles.size()):
+		if severed.has(i):
+			continue
+		var seed := _beard_spring_seeds[i]
+		var jitter := (seed - 0.5) * 0.06
+		var target := Vector3(root_whip * 0.34 + jitter, root_whip * 0.72 + side_whip * 0.28, root_whip * 1.08 + side_whip * 0.48 + jitter)
+		var angle := _beard_spring_angles[i]
+		var velocity_i := _beard_spring_velocities[i]
+		var k0 := 18.0
+		var k1 := 15.0
+		var k2 := 12.5
+		var a0 := 1.0 - exp(-k0 * dt)
+		var a1 := 1.0 - exp(-k1 * dt)
+		var a2 := 1.0 - exp(-k2 * dt)
+		velocity_i.x = lerpf(velocity_i.x, (target.x - angle.x) * k0, a0) * exp(-0.74 * k0 * dt)
+		velocity_i.y = lerpf(velocity_i.y, (target.y - angle.y) * k1, a1) * exp(-0.78 * k1 * dt)
+		velocity_i.z = lerpf(velocity_i.z, (target.z - angle.z) * k2, a2) * exp(-0.82 * k2 * dt)
+		angle += velocity_i * dt
+		angle = Vector3(clampf(angle.x, -0.40, 0.40), clampf(angle.y, -0.38, 0.38), clampf(angle.z, -0.44, 0.44))
+		_beard_spring_angles[i] = angle
+		_beard_spring_velocities[i] = velocity_i
+		_beard_multimesh.multimesh.set_instance_custom_data(i, Color(seed, 0.5 + angle.x * 0.55, 0.5 + angle.y * 0.55, 0.5 + angle.z * 0.55))
+
+
+func _reset_beard_springs() -> void:
+	if _beard_multimesh == null or _beard_multimesh.multimesh == null:
+		return
+	for i in range(_beard_spring_angles.size()):
+		_beard_spring_angles[i] = Vector3.ZERO
+		_beard_spring_velocities[i] = Vector3.ZERO
+		_beard_multimesh.multimesh.set_instance_custom_data(i, Color(_beard_spring_seeds[i], 0.5, 0.5, 0.5))
+
+
 # ==============================================================================
 # HELPERS
 # ==============================================================================
 
-func _once(key: String, fn: Callable) -> void:
+func _claim_once(key: String) -> bool:
 	if _beat_flags.has(key):
-		return
+		return false
 	_beat_flags[key] = true
-	fn.call()
+	return true
 
 
 func _lunge_forward(delta: float, speed: float) -> void:

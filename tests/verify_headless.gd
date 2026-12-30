@@ -9,6 +9,10 @@ const EXPECTED_GLBS := [
 	"res://assets/models/santa_halberd.glb",
 	"res://assets/models/player_knight.glb",
 	"res://assets/models/player_greatsword.glb",
+	"res://assets/models/sleigh_throne.glb",
+	"res://assets/models/gothic_brazier.glb",
+	"res://assets/models/cathedral_gargoyle.glb",
+	"res://assets/models/coiled_hearth_sword.glb",
 ]
 
 const REQUIRED_SYSTEMS := [
@@ -236,12 +240,12 @@ func _check_systems() -> void:
 	# Verify player & boss visual pivot contracts
 	var player := _find_system("PlayerController", "player_controller.gd")
 	if player != null:
-		for pivot in ["BodyPivot", "TorsoPivot", "HeadPivot", "RightArmPivot", "LeftArmPivot", "WeaponSocket", "WeaponTip"]:
+		for pivot in ["BodyPivot", "TorsoPivot", "HeadPivot", "RightArmPivot", "LeftArmPivot", "WeaponSocket", "WeaponTip", "CloakPivot", "WinterCloak"]:
 			_check(player.find_child(pivot, true, false) != null, "Player pivot: " + pivot)
 
 	var boss := _find_system("SantaBoss", "santa_boss.gd")
 	if boss != null:
-		for pivot in ["BodyPivot", "TorsoPivot", "HeadPivot", "RightArmPivot", "LeftArmPivot", "WeaponSocket", "WeaponTip", "FurnaceMantleSocket", "CrownSocket"]:
+		for pivot in ["BodyPivot", "TorsoPivot", "HeadPivot", "RightArmPivot", "LeftArmPivot", "WeaponSocket", "WeaponTip", "FurnaceMantleSocket", "CrownSocket", "LanternPivot"]:
 			_check(boss.find_child(pivot, true, false) != null, "Boss pivot: " + pivot)
 
 
@@ -369,6 +373,28 @@ func _check_aaa_assets() -> void:
 		_check(pdirs.size() >= 1 or pfiles >= 1, "Props assets present", "dirs=%d files=%d" % [pdirs.size(), pfiles])
 	else:
 		_warn("assets/props/ missing")
+
+	# Verify EnvironmentController dawn & phase reset API
+	var env := _find_system("EnvironmentController", "environment_controller.gd")
+	if env != null and _check(env.has_method("set_dawn"), "EnvironmentController exposes set_dawn()"):
+		env.call("set_dawn", true)
+		env.call("set_phase", 1, true)
+		_pass("EnvironmentController set_dawn(true) and set_phase(1, true) execute cleanly")
+
+	# Verify upgraded CutsceneDirector API (Bezier via, roll, shake, flash, speaker)
+	var cutscenes := _find_system("Cutscenes", "cutscenes.gd")
+	if cutscenes != null and _check(cutscenes.has_method("get_director"), "Cutscenes exposes get_director()"):
+		var dir: Node = cutscenes.call("get_director")
+		if _check(dir != null and dir.has_method("shake") and dir.has_method("flash"), "CutsceneDirector exposes shake() & flash()"):
+			dir.call("play", [
+				{"dur": 0.4, "from": Vector3(0, 3, 10), "via": Vector3(3, 4, 8), "to": Vector3(0, 3, 6),
+					"look": Vector3(0, 1, 0), "roll": -3.0, "roll_to": 0.0, "ease": "ease_out"}
+			], Callable())
+			dir.call("say", "Test line", 0.3, "SAINT NICHOLAS")
+			dir.call("shake", 0.4)
+			dir.call("flash", Color(1, 0.9, 0.7, 0.4), 0.15)
+			dir.call("stop", false)
+			_pass("CutsceneDirector curved shot, shake, flash, speaker, stop executed cleanly")
 
 
 func _check_audio() -> void:

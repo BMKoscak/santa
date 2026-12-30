@@ -30,17 +30,17 @@ const PHASE_PRESETS: Dictionary = {
 		"sky_horizon": Color(0.09, 0.19, 0.29),
 		"ground_horizon": Color(0.06, 0.11, 0.18),
 		"ground_bottom": Color(0.02, 0.035, 0.06),
-		"ambient_energy": 1.0,
+		"ambient_energy": 0.68,
 		"moon_color": Color(0.62, 0.77, 1.0),
 		"moon_energy": 1.9,
-		"fill_color": Color(0.40, 0.56, 0.95),
-		"fill_energy": 0.45,
+		"fill_color": Color(0.30, 0.66, 0.78),
+		"fill_energy": 0.58,
 		"godray_color": Color(1.0, 0.56, 0.24),
 		"godray_energy": 6.0,
 		"fog_color": Color(0.055, 0.095, 0.19),
 		"fog_density": 0.0045,
 		"vol_fog_albedo": Color(0.42, 0.54, 0.80),
-		"vol_fog_density": 0.0065,
+		"vol_fog_density": 0.0058,
 		"glow_bloom": 0.04,
 		"glow_intensity": 0.7,
 		"disc_color": Color(0.88, 0.94, 1.0),
@@ -54,7 +54,7 @@ const PHASE_PRESETS: Dictionary = {
 		"sky_horizon": Color(0.52, 0.24, 0.10),
 		"ground_horizon": Color(0.24, 0.12, 0.08),
 		"ground_bottom": Color(0.06, 0.03, 0.03),
-		"ambient_energy": 0.60,
+		"ambient_energy": 0.46,
 		"moon_color": Color(1.0, 0.76, 0.62),
 		"moon_energy": 1.15,
 		"fill_color": Color(0.40, 0.42, 0.66),
@@ -78,7 +78,7 @@ const PHASE_PRESETS: Dictionary = {
 		"sky_horizon": Color(0.50, 0.09, 0.13),
 		"ground_horizon": Color(0.20, 0.05, 0.07),
 		"ground_bottom": Color(0.04, 0.02, 0.02),
-		"ambient_energy": 0.42,
+		"ambient_energy": 0.34,
 		"moon_color": Color(1.0, 0.60, 0.50),
 		"moon_energy": 0.75,
 		"fill_color": Color(0.34, 0.38, 0.60),
@@ -138,6 +138,12 @@ func set_phase(phase: int, instant: bool = false) -> void:
 			float(p["sky_state"]),
 			dur
 		)
+		_tween.tween_method(func(v: float) -> void:
+			WorldAssets.set_uniform_safe(_sky_shader_mat, "dawn_mix", v),
+			float(_sky_shader_mat.get_shader_parameter("dawn_mix") if _sky_shader_mat.get_shader_parameter("dawn_mix") != null else 0.0),
+			0.0,
+			dur
+		)
 	if _sky_fallback_mat:
 		_tween.tween_property(_sky_fallback_mat, "sky_top_color", p["sky_top"], dur)
 		_tween.tween_property(_sky_fallback_mat, "sky_horizon_color", p["sky_horizon"], dur)
@@ -172,9 +178,73 @@ func set_phase(phase: int, instant: bool = false) -> void:
 		_tween.tween_property(_eclipse_core_mat, "albedo_color", c, dur)
 
 
-func _apply_preset_instant(p: Dictionary) -> void:
+func set_dawn(instant: bool = false) -> void:
+	var dawn_preset: Dictionary = {
+		"sky_state": 0.0,
+		"sky_top": Color(0.11, 0.22, 0.44),
+		"sky_horizon": Color(0.96, 0.58, 0.32),
+		"ground_horizon": Color(0.72, 0.52, 0.40),
+		"ground_bottom": Color(0.18, 0.20, 0.28),
+		"ambient_energy": 0.88,
+		"moon_color": Color(1.0, 0.80, 0.56),
+		"moon_energy": 2.35,
+		"fill_color": Color(0.56, 0.72, 0.96),
+		"fill_energy": 0.74,
+		"godray_color": Color(1.0, 0.78, 0.44),
+		"godray_energy": 8.5,
+		"fog_color": Color(0.56, 0.46, 0.44),
+		"fog_density": 0.0034,
+		"vol_fog_albedo": Color(0.86, 0.72, 0.58),
+		"vol_fog_density": 0.0046,
+		"glow_bloom": 0.06,
+		"glow_intensity": 0.75,
+		"disc_color": Color(1.0, 0.86, 0.62),
+		"disc_emission": 3.0,
+		"halo_color": Color(1.0, 0.74, 0.38, 0.52),
+		"core_alpha": 0.0,
+	}
+	if _tween and _tween.is_valid():
+		_tween.kill()
+	if instant:
+		_apply_preset_instant(dawn_preset, 1.0)
+		return
+	_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	var dur: float = 3.2
+	if _sky_shader_mat:
+		_tween.tween_method(func(v: float) -> void:
+			WorldAssets.set_uniform_safe(_sky_shader_mat, "dawn_mix", v),
+			float(_sky_shader_mat.get_shader_parameter("dawn_mix") if _sky_shader_mat.get_shader_parameter("dawn_mix") != null else 0.0),
+			1.0,
+			dur
+		)
+	if _sky_fallback_mat:
+		_tween.tween_property(_sky_fallback_mat, "sky_top_color", dawn_preset["sky_top"], dur)
+		_tween.tween_property(_sky_fallback_mat, "sky_horizon_color", dawn_preset["sky_horizon"], dur)
+		_tween.tween_property(_sky_fallback_mat, "ground_horizon_color", dawn_preset["ground_horizon"], dur)
+		_tween.tween_property(_sky_fallback_mat, "ground_bottom_color", dawn_preset["ground_bottom"], dur)
+	if _env:
+		_tween.tween_property(_env, "ambient_light_energy", dawn_preset["ambient_energy"], dur)
+		_tween.tween_property(_env, "fog_light_color", dawn_preset["fog_color"], dur)
+		_tween.tween_property(_env, "fog_density", dawn_preset["fog_density"], dur)
+		_tween.tween_property(_env, "volumetric_fog_albedo", dawn_preset["vol_fog_albedo"], dur)
+		_tween.tween_property(_env, "volumetric_fog_density", dawn_preset["vol_fog_density"], dur)
+		_tween.tween_property(_env, "glow_bloom", dawn_preset["glow_bloom"], dur)
+		_tween.tween_property(_env, "glow_intensity", dawn_preset["glow_intensity"], dur)
+	if _moon_light:
+		_tween.tween_property(_moon_light, "light_color", dawn_preset["moon_color"], dur)
+		_tween.tween_property(_moon_light, "light_energy", dawn_preset["moon_energy"], dur)
+	if _fill_light:
+		_tween.tween_property(_fill_light, "light_color", dawn_preset["fill_color"], dur)
+		_tween.tween_property(_fill_light, "light_energy", dawn_preset["fill_energy"], dur)
+	if _rose_godray_spot:
+		_tween.tween_property(_rose_godray_spot, "light_color", dawn_preset["godray_color"], dur)
+		_tween.tween_property(_rose_godray_spot, "light_energy", dawn_preset["godray_energy"], dur)
+
+
+func _apply_preset_instant(p: Dictionary, dawn_val: float = 0.0) -> void:
 	if _sky_shader_mat:
 		WorldAssets.set_uniform_safe(_sky_shader_mat, "phase_state", float(p["sky_state"]))
+		WorldAssets.set_uniform_safe(_sky_shader_mat, "dawn_mix", dawn_val)
 	if _sky_fallback_mat:
 		_sky_fallback_mat.sky_top_color = p["sky_top"]
 		_sky_fallback_mat.sky_horizon_color = p["sky_horizon"]
@@ -219,6 +289,7 @@ func _build_environment() -> void:
 			_sky_shader_mat = ShaderMaterial.new()
 			_sky_shader_mat.shader = sh
 			WorldAssets.set_uniform_safe(_sky_shader_mat, "phase_state", 0.0)
+			WorldAssets.set_uniform_safe(_sky_shader_mat, "dawn_mix", 0.0)
 			WorldAssets.set_uniform_safe(_sky_shader_mat, "moon_dir", MOON_DIR.normalized())
 			sky.sky_material = _sky_shader_mat
 
@@ -235,8 +306,8 @@ func _build_environment() -> void:
 	_env.sky = sky
 
 	_env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	_env.ambient_light_sky_contribution = 0.85
-	_env.ambient_light_energy = 0.68
+	_env.ambient_light_sky_contribution = 0.76
+	_env.ambient_light_energy = 0.56
 
 	_env.tonemap_mode = Environment.TONE_MAPPER_AGX
 	_env.tonemap_exposure = 1.12
@@ -276,16 +347,16 @@ func _build_environment() -> void:
 	_env.ssao_detail = 0.5
 
 	_env.fog_enabled = true
-	_env.fog_density = 0.0072
+	_env.fog_density = 0.0058
 	_env.fog_aerial_perspective = 0.15
 	_env.fog_light_color = Color(0.08, 0.13, 0.21)
 	_env.fog_sky_affect = 0.20
 
 	_env.volumetric_fog_enabled = true
-	_env.volumetric_fog_density = 0.0095
-	_env.volumetric_fog_anisotropy = 0.55
-	_env.volumetric_fog_length = 80.0
-	_env.volumetric_fog_albedo = Color(0.30, 0.52, 0.66)
+	_env.volumetric_fog_density = 0.0068
+	_env.volumetric_fog_anisotropy = 0.48
+	_env.volumetric_fog_length = 72.0
+	_env.volumetric_fog_albedo = Color(0.24, 0.46, 0.55)
 
 	_cam_attrs = CameraAttributesPractical.new()
 	_cam_attrs.dof_blur_far_enabled = true

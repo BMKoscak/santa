@@ -207,7 +207,10 @@ func _on_player_died() -> void:
 	GameBus.set_encounter_state("PLAYER_DEAD")
 	GameBus.music_state_requested.emit("DEATH")
 	GameBus.banner_requested.emit("death", "YOU DIED", "")
-	get_tree().create_timer(0.9, false).timeout.connect(func() -> void: GameBus.voice_requested.emit("santa_naughty"))
+	if GameBus.cinematics_enabled and not GameBus.practice_menu_open:
+		cutscenes.call("play_player_death")
+	else:
+		get_tree().create_timer(0.9, false).timeout.connect(func() -> void: GameBus.voice_requested.emit("santa_naughty"))
 	GameBus.interact_prompt_changed.emit(false, "")
 	_clear_lock_on()
 
@@ -237,7 +240,10 @@ func _on_boss_defeated(_boss_pos: Vector3) -> void:
 
 func _bring_dawn() -> void:
 	_set_arena_phase_visuals(1)
-	_set_environment_phase(1, false)
+	if env_controller != null and env_controller.has_method("set_dawn"):
+		env_controller.call("set_dawn", false)
+	else:
+		_set_environment_phase(1, false)
 
 
 func _show_rematch_prompt() -> void:
@@ -342,6 +348,16 @@ func _on_practice_command_requested(command: String) -> void:
 		"heal_full":
 			if player != null and player.has_method("refill_all"):
 				player.call("refill_all")
+		"replay_prologue":
+			cutscenes.call("play_replay", "prologue")
+		"replay_boss_intro":
+			cutscenes.call("play_replay", "boss_intro")
+		"replay_phase_2":
+			cutscenes.call("play_replay", "phase_2")
+		"replay_phase_3":
+			cutscenes.call("play_replay", "phase_3")
+		"replay_ending":
+			cutscenes.call("play_replay", "ending", _bring_dawn)
 
 
 func _force_boss_phase(phase: int) -> void:

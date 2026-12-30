@@ -138,14 +138,38 @@ func _setup_coal_bomb() -> void:
 	global_position = target_pos
 	GameBus.telegraph_requested.emit("circle", target_pos + Vector3(0, 0.05, 0), Vector3.FORWARD, radius, 0.0, delay, 2)
 
-	# Arcing glowing molten coal bomb flying from boss to target_pos
-	_lob_orb = MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 0.45
-	sph.height = 0.9
-	_lob_orb.mesh = sph
-	_lob_orb.material_override = _make_mat(Color(1.0, 0.42, 0.08), Color(1.0, 0.32, 0.03), 4.5)
-	_lob_orb.top_level = true
+	# Arcing jagged volcanic coal meteor flying from boss to target_pos
+	var meteor := MeshInstance3D.new()
+	meteor.mesh = WorldAssets.build_boulder_mesh(17)
+	meteor.scale = Vector3.ONE * 0.56
+	meteor.material_override = _make_mat(Color(0.09, 0.05, 0.04), Color(1.0, 0.30, 0.04), 3.6)
+	meteor.top_level = true
+	var glow := OmniLight3D.new()
+	glow.light_color = Color(1.0, 0.42, 0.10)
+	glow.light_energy = 3.2
+	glow.omni_range = 7.5
+	meteor.add_child(glow)
+	var trail := GPUParticles3D.new()
+	trail.amount = 24
+	trail.lifetime = 0.36
+	trail.local_coords = false
+	var tpm := ParticleProcessMaterial.new()
+	tpm.direction = Vector3(0.0, 1.0, 0.0)
+	tpm.spread = 45.0
+	tpm.initial_velocity_min = 0.4
+	tpm.initial_velocity_max = 1.6
+	tpm.gravity = Vector3(0.0, 1.2, 0.0)
+	tpm.scale_min = 0.5
+	tpm.scale_max = 1.3
+	trail.process_material = tpm
+	var puff := SphereMesh.new()
+	puff.radius = 0.11
+	puff.height = 0.22
+	var puff_mat := _make_mat(Color(1.0, 0.46, 0.12), Color(1.0, 0.36, 0.06), 2.8, 0.72, true, true)
+	puff.material = puff_mat
+	trail.draw_pass_1 = puff
+	meteor.add_child(trail)
+	_lob_orb = meteor
 	_visual_group.add_child(_lob_orb)
 	_lob_orb.global_position = origin_pos
 
@@ -277,7 +301,9 @@ func _tick_coal_bomb(delta: float) -> void:
 			var p := origin_pos.lerp(target_pos + Vector3(0, 0.35, 0), t)
 			p.y += sin(t * PI) * 8.5
 			_lob_orb.global_position = p
-			var s := 0.85 + t * 0.55
+			_lob_orb.rotate_x(delta * 6.5)
+			_lob_orb.rotate_y(delta * 4.2)
+			var s := 0.50 + t * 0.22
 			_lob_orb.scale = Vector3(s, s, s)
 		if _age >= delay:
 			_detonate_coal_bomb()
@@ -285,13 +311,13 @@ func _tick_coal_bomb(delta: float) -> void:
 
 	_post_active_time += delta
 	if is_instance_valid(_blast_sphere):
-		var bt := clampf(_post_active_time / 0.42, 0.0, 1.0)
-		var sc := lerpf(0.5, radius * 1.15, ease(bt, 0.35))
-		_blast_sphere.scale = Vector3(sc, sc * 0.72, sc)
+		var bt := clampf(_post_active_time / 0.26, 0.0, 1.0)
+		var sc := lerpf(0.4, radius * 1.18, ease(bt, 0.30))
+		_blast_sphere.scale = Vector3(sc, lerpf(0.45, 0.12, bt), sc)
 		var mat := _blast_sphere.material_override as StandardMaterial3D
 		if mat != null:
-			mat.albedo_color.a = clampf(1.0 - bt, 0.0, 0.9)
-	if _post_active_time >= 0.46:
+			mat.albedo_color.a = clampf((1.0 - bt) * 0.72, 0.0, 0.72)
+	if _post_active_time >= 0.30:
 		queue_free()
 
 
@@ -301,13 +327,16 @@ func _detonate_coal_bomb() -> void:
 	if is_instance_valid(_lob_orb):
 		_lob_orb.queue_free()
 
+	# Crisp low ground shockwave torus flash instead of an opaque ball
 	_blast_sphere = MeshInstance3D.new()
-	var sph := SphereMesh.new()
-	sph.radius = 1.0
-	sph.height = 2.0
-	_blast_sphere.mesh = sph
-	_blast_sphere.position = Vector3(0, 0.35, 0)
-	_blast_sphere.material_override = _make_mat(Color(1.0, 0.45, 0.1), Color(1.0, 0.35, 0.04), 4.8, 0.88, true, true)
+	var tor := TorusMesh.new()
+	tor.inner_radius = 0.72
+	tor.outer_radius = 1.0
+	tor.rings = 32
+	tor.ring_segments = 8
+	_blast_sphere.mesh = tor
+	_blast_sphere.position = Vector3(0, 0.12, 0)
+	_blast_sphere.material_override = _make_mat(Color(1.0, 0.52, 0.14), Color(1.0, 0.38, 0.05), 3.6, 0.72, true, true)
 	_visual_group.add_child(_blast_sphere)
 
 	GameBus.vfx_requested.emit("coal_explosion", target_pos + Vector3(0, 0.2, 0), Vector3.UP, radius / 3.0)

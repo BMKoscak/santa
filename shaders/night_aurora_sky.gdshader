@@ -1,6 +1,7 @@
 shader_type sky;
 
 uniform float phase_state : hint_range(0.0, 2.0) = 0.0; // 0=Aurora, 1=Coal Ember Storm, 2=Blood Eclipse
+uniform float dawn_mix : hint_range(0.0, 1.0) = 0.0; // 0=Night, 1=Golden Arctic Sunrise
 uniform vec3 moon_dir = vec3(0.0, 0.32, -0.95);
 uniform float star_density : hint_range(0.2, 2.0) = 1.0;
 
@@ -189,6 +190,27 @@ void sky() {
 	if (d.y < 0.0) {
 		float g_fade = clamp(-d.y * 5.0, 0.0, 1.0);
 		col = mix(mtn_col, mtn_col * 0.55, g_fade);
+	}
+
+	// Golden arctic winter sunrise blend for the Ending cutscene
+	if (dawn_mix > 0.001) {
+		float d_elev = clamp(d.y, 0.0, 1.0);
+		vec3 sun_dir = normalize(vec3(0.32, 0.14, -0.94));
+		float s_dot = max(dot(d, sun_dir), 0.0);
+		vec3 dawn_zenith = vec3(0.11, 0.22, 0.44);
+		vec3 dawn_mid = vec3(0.46, 0.36, 0.48);
+		vec3 dawn_horizon = vec3(0.96, 0.58, 0.32);
+		vec3 dawn_col = mix(dawn_horizon, dawn_mid, smoothstep(0.0, 0.28, d_elev));
+		dawn_col = mix(dawn_col, dawn_zenith, smoothstep(0.22, 0.78, d_elev));
+		float sun_halo = pow(s_dot, 8.0) * 0.55 + pow(s_dot, 72.0) * 1.35 + smoothstep(0.9965, 0.9990, s_dot) * 2.4;
+		dawn_col += vec3(1.0, 0.80, 0.46) * sun_halo * smoothstep(-0.04, 0.06, d.y);
+		// Soft sunlit high cirrus streaks
+		vec2 c_uv = d.xz / (max(d.y, 0.08) + 0.32) * 1.3 + vec2(t * 0.008, -t * 0.004);
+		float cirrus = smoothstep(0.46, 0.80, fbm(c_uv)) * smoothstep(0.04, 0.20, d_elev) * (1.0 - smoothstep(0.65, 0.98, d_elev));
+		dawn_col = mix(dawn_col, vec3(1.0, 0.78, 0.58), cirrus * 0.36);
+		// Keep distant mountain silhouette warm slate-violet at sunrise
+		dawn_col = mix(dawn_col, vec3(0.24, 0.22, 0.30), mtn_mask * 0.85);
+		col = mix(col, dawn_col, dawn_mix);
 	}
 
 	COLOR = col;

@@ -9,7 +9,6 @@ const MAX_MARKS := 20
 const MARK_LIFE := 45.0
 const MAX_SNAPPED := 4
 const POWDER_POOL := 12
-const KICK_RADIUS := 0.75
 const MARKS := {
 	"coal_explosion": ["scorch", 2.3, 2.2],
 	"judgement_pillar": ["scorch", 2.0, 3.0],
@@ -21,8 +20,8 @@ const MARKS := {
 }
 # [kind, angle in degrees, distance from the centre]
 const PROPS: Array = [
-	["snowman", 12.0, 20.3], ["gifts", 40.0, 20.8], ["gifts", 57.0, 21.3], ["snowman", 122.0, 20.6],
-	["gifts", 140.0, 20.9], ["snowman", 176.0, 20.6], ["gifts", 192.0, 21.2], ["gifts", 222.0, 20.0],
+	["snowman", 12.0, 20.3], ["gifts", 40.0, 20.8], ["crate", 57.0, 21.3], ["snowman", 122.0, 20.6],
+	["crate", 140.0, 20.9], ["snowman", 176.0, 20.6], ["gifts", 192.0, 21.2], ["gifts", 222.0, 20.0],
 	["snowman", 318.0, 20.2], ["gifts", 350.0, 21.2],
 ]
 
@@ -40,7 +39,7 @@ var _powder: Array[GPUParticles3D] = []
 var _powder_next := 0
 var _spots: Array[Vector3] = []
 var _props: Array[Dictionary] = []
-var _pieces: Array[Dictionary] = []
+var _pieces: Array[ArenaDebrisChunk] = []
 var _snapped := 0
 var _window_dip := 0.0
 var _tree_snow := 0.75
@@ -102,6 +101,7 @@ func _on_sfx(id: String, at: Vector3, _pitch: float, _db: float) -> void:
 		return
 	if id == "boss_slam":
 		_mark("impact", at, 2.9, 0.0)
+		GameBus.vfx_requested.emit("arena_slam_impact", at, Vector3.UP, 1.0)
 		if tracks != null:
 			tracks.crater(at, 1.3)
 	elif id == "boss_swing":
@@ -161,10 +161,15 @@ func reset() -> void:
 	_snapped = 0
 	for d in _marks:
 		d.visible = false
+	for debris in _pieces:
+		if debris and is_instance_valid(debris):
+			debris.queue_free()
 	for prop in _props:
 		prop["broken"] = false
 		for part: Dictionary in prop["parts"]:
-			(part["node"] as Node3D).transform = part["home"]
+			var source := part["node"] as Node3D
+			source.transform = part["home"]
+			source.visible = true
 	_pieces.clear()
 	for b in braziers:
 		b["out_until"] = 0.0
@@ -210,7 +215,6 @@ func _process(delta: float) -> void:
 		_update_swings(delta)
 	_update_braziers(delta)
 	_update_marks(delta)
-	_update_pieces(minf(delta, 0.033))
 	_touch_props()
 
 
@@ -430,6 +434,7 @@ func _build_props() -> void:
 	var coal := _std(Color(0.012, 0.012, 0.014), 0.1, 0.5)
 	var carrot := _std(Color(0.75, 0.22, 0.03))
 	var gold := _std(Color(0.75, 0.50, 0.17), 0.85, 0.32)
+	var wood := _std(Color(0.29, 0.16, 0.085), 0.0, 0.82)
 	var papers: Array[StandardMaterial3D] = [_std(Color(0.34, 0.02, 0.03), 0.0, 0.45), _std(Color(0.03, 0.14, 0.09), 0.0, 0.45), _std(Color(0.55, 0.52, 0.45), 0.0, 0.5)]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 612
@@ -447,6 +452,8 @@ func _build_props() -> void:
 			for side: float in [-1.0, 1.0]:
 				_part(prop, _cone(0.03, 0.85), coal, at + face * Vector3(side * 0.66, 1.18, 0), face * Basis(Vector3.BACK, -side * 1.05))
 				_part(prop, _ball(0.035), coal, at + face * Vector3(side * 0.09, 1.70, -0.245), face)
+		elif spec[0] == "crate":
+			_build_crate(prop, at, face, wood)
 		else:
 			var base := 0.0
 			for k in range(rng.randi_range(2, 4)):
@@ -470,8 +477,21 @@ func _part(prop: Dictionary, mesh: Mesh, mat: Material, at: Vector3, turn: Basis
 	mi.material_override = mat
 	mi.transform = Transform3D(turn, at)
 	add_child(mi)
-	(prop["parts"] as Array[Dictionary]).append({"node": mi, "home": mi.transform, "low": mesh.get_aabb().size[mesh.get_aabb().get_shortest_axis_index()] * 0.5})
+	var mesh_size := mesh.get_aabb().size
+	var shortest_side := minf(mesh_size.x, minf(mesh_size.y, mesh_size.z))
+	(prop["parts"] as Array[Dictionary]).append({"node": mi, "home": mi.transform, "size": mesh_size, "low": shortest_side * 0.5})
 	return mi
+
+
+func _build_crate(prop: Dictionary, at: Vector3, face: Basis, wood: Material) -> void:
+	var plank := Vector3(1.05, 0.12, 0.12)
+	for side: float in [-1.0, 1.0]:
+		_part(prop, _box(Vector3(0.12, 0.92, 0.92)), wood, at + face * Vector3(side * 0.49, 0.48, 0), face)
+		for y in [0.12, 0.48, 0.84]:
+			_part(prop, _box(plank), wood, at + face * Vector3(0, y, side * 0.46), face)
+			_part(prop, _box(Vector3(0.12, 0.12, 0.80)), wood, at + face * Vector3(side * 0.46, y, 0), face)
+	for z in [-0.29, 0.0, 0.29]:
+		_part(prop, _box(Vector3(1.00, 0.08, 0.26)), wood, at + face * Vector3(0, 0.98, z), face)
 
 
 func _child(parent: Node3D, mesh: Mesh, mat: Material, at: Vector3) -> MeshInstance3D:
@@ -525,12 +545,23 @@ func _break(prop: Dictionary, from: Vector3) -> void:
 	var at: Vector3 = prop["at"]
 	var away := Vector3(at.x - from.x, 0, at.z - from.z).normalized()
 	for part: Dictionary in prop["parts"]:
-		var out := (away + Vector3(randf_range(-0.8, 0.8), 0, randf_range(-0.8, 0.8))).normalized()
-		_pieces.append({
-			"node": part["node"], "low": part["low"], "rest": false,
-			"vel": out * randf_range(2.0, 5.5) + Vector3.UP * randf_range(2.0, 5.0),
-			"spin": Vector3(randf_range(-7, 7), randf_range(-5, 5), randf_range(-7, 7)),
-		})
+		var source := part["node"] as MeshInstance3D
+		var debris_visual := source.duplicate() as MeshInstance3D
+		var body := ArenaDebrisChunk.new()
+		body.name = "PropDebris"
+		body.transform = global_transform.affine_inverse() * source.global_transform
+		body.configure(
+			debris_visual,
+			from,
+			randf_range(8.0, 13.0),
+			randf_range(3.0, 5.5),
+			Vector3(randf_range(-5.0, 5.0), randf_range(-4.0, 4.0), randf_range(-5.0, 5.0)),
+			clampf(float(part["size"].length()) * 1.8, 0.8, 3.2),
+			away if away.length_squared() > 0.001 else Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+		)
+		add_child(body)
+		source.visible = false
+		_pieces.append(body)
 	_puff(at + Vector3(0, 0.8, 0), 1.1)
 	GameBus.sfx_requested.emit("dodge_roll" if prop["kind"] == "snowman" else "guard_block", at, 0.8, -5.0)
 
@@ -547,47 +578,3 @@ func _touch_props() -> void:
 			_break_near(player.global_position, 1.0, player.global_position)
 
 
-func _update_pieces(delta: float) -> void:
-	if _pieces.is_empty():
-		return
-	var walkers: Array[CharacterBody3D] = []
-	for group in ["player", "boss"]:
-		for node in get_tree().get_nodes_in_group(group):
-			if node is CharacterBody3D:
-				walkers.append(node)
-	for piece in _pieces:
-		var node := piece["node"] as Node3D
-		if piece["rest"]:
-			for w in walkers:
-				var to := node.global_position - w.global_position
-				to.y = 0.0
-				if to.length() < KICK_RADIUS and w.velocity.length() > 1.5:
-					piece["rest"] = false
-					piece["vel"] = (to.normalized() + w.velocity.normalized()) * minf(w.velocity.length(), 7.0) * 0.4 + Vector3.UP * 1.4
-					piece["spin"] = Vector3(randf_range(-5, 5), randf_range(-4, 4), randf_range(-5, 5))
-			continue
-		var vel: Vector3 = piece["vel"]
-		vel.y -= 17.0 * delta
-		node.position += vel * delta
-		var spin: Vector3 = piece["spin"]
-		if spin.length() > 0.05:
-			node.basis = Basis(spin.normalized(), spin.length() * delta) * node.basis
-		var flat := Vector2(node.position.x, node.position.z)
-		if flat.length() > 24.2:
-			flat = flat.normalized() * 24.2
-			node.position.x = flat.x
-			node.position.z = flat.y
-			vel.x *= -0.3
-			vel.z *= -0.3
-		var low: float = piece["low"]
-		if node.position.y < low:
-			node.position.y = low
-			if vel.y < -2.0:
-				vel = Vector3(vel.x * 0.6, -vel.y * 0.28, vel.z * 0.6)
-				piece["spin"] = spin * 0.55
-			else:
-				vel = Vector3(vel.x, 0, vel.z).move_toward(Vector3.ZERO, 9.0 * delta)
-				piece["spin"] = spin.move_toward(Vector3.ZERO, 16.0 * delta)
-				if vel.length() < 0.1 and (piece["spin"] as Vector3).length() < 0.3:
-					piece["rest"] = true
-		piece["vel"] = vel

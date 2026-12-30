@@ -26,7 +26,7 @@ var _icicles: Node3D
 var _candle_flames: Array[MeshInstance3D] = []
 var _ice_fall := -1.0
 var _flash_timer: float = 0.0
-var _active_debris: Array[Dictionary] = []
+var _active_debris: Array[ArenaDebrisChunk] = []
 
 
 func _ready() -> void:
@@ -67,8 +67,6 @@ func _process(delta: float) -> void:
 			GameBus.sfx_requested.emit("ice_shatter", global_position, 1.15, -6.0)
 			GameBus.vfx_requested.emit("spark_hit", global_position + Vector3(0, 0.3, 0), Vector3.UP, 0.6)
 
-	if _active_debris.size() > 0:
-		_update_debris(delta)
 
 
 ## A blow nearby: the pillar shudders, sheds its snow and drops its icicles.
@@ -379,97 +377,46 @@ func _build_stump_visual() -> void:
 
 func _spawn_debris(impact_world: Vector3) -> void:
 	_clear_debris()
-	var local_impact: Vector3 = to_local(impact_world)
-	var chunk_count: int = 11
-
-	for i in range(chunk_count):
-		var is_ice: bool = (i % 3 == 0)
-		var inst := MeshInstance3D.new()
-		if is_ice:
-			var im := CylinderMesh.new()
-			im.top_radius = 0.03
-			im.bottom_radius = 0.06 + fmod(float(i) * 0.03, 0.05)
-			im.height = 0.58 + fmod(float(i) * 0.19, 0.45)
-			im.radial_segments = 5
-			inst.mesh = im
-			inst.material_override = _crystal_mat
-		else:
-			inst.mesh = WorldAssets.build_boulder_mesh(i)
-			inst.scale = Vector3.ONE * (0.5 + fmod(float(i) * 0.17, 0.5))
-			inst.material_override = _stone_mat
-
-		var angle: float = float(i) * (TAU / float(chunk_count)) + fmod(float(i) * 0.41, 0.4)
-		var start_y: float = 1.4 + float(i % 5) * 0.92
-		inst.position = Vector3(cos(angle) * 0.65, start_y, sin(angle) * 0.65)
-		_debris_root.add_child(inst)
-
-		var out_dir: Vector3 = (inst.position - Vector3(local_impact.x * 0.4, 1.0, local_impact.z * 0.4)).normalized()
-		if out_dir.length_squared() < 0.01:
-			out_dir = Vector3(cos(angle), 0.3, sin(angle)).normalized()
-		var speed: float = 4.2 + fmod(float(i) * 1.37, 4.8)
-		var vel: Vector3 = Vector3(out_dir.x * speed, 3.4 + fmod(float(i) * 0.85, 3.8), out_dir.z * speed)
-		var rot_vel := Vector3(
-			(fmod(float(i) * 2.1, 7.0) - 3.5),
-			(fmod(float(i) * 1.7, 6.0) - 3.0),
-			(fmod(float(i) * 2.9, 7.0) - 3.5)
+	for i in range(9):
+		var row := floori(float(i) / 3.0)
+		var angle := float(i % 3) * TAU / 3.0 + float(row) * 0.12
+		var visual := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(0.72, 1.92, 0.78)
+		visual.mesh = mesh
+		visual.material_override = _stone_mat
+		var body := ArenaDebrisChunk.new()
+		body.transform = Transform3D(Basis(Vector3.UP, -angle), Vector3(cos(angle) * 0.25, 1.0 + float(row) * 1.92, sin(angle) * 0.25))
+		body.configure(
+			visual, impact_world, randf_range(11.0, 16.0), randf_range(7.0, 10.0),
+			Vector3(randf_range(-7.0, 7.0), randf_range(-4.0, 4.0), randf_range(-7.0, 7.0)),
+			randf_range(10.0, 15.0), Vector3(cos(angle), 0.0, sin(angle))
 		)
-		_active_debris.append({
-			"node": inst,
-			"vel": vel,
-			"rot_vel": rot_vel,
-			"age": 0.0,
-			"max_age": 5.8 + fmod(float(i) * 0.25, 0.8),
-			"settled": false,
-		})
+		_debris_root.add_child(body)
+		_active_debris.append(body)
 
-
-func _update_debris(delta: float) -> void:
-	var keep: Array[Dictionary] = []
-	for d in _active_debris:
-		var node: MeshInstance3D = d["node"] as MeshInstance3D
-		if node == null or not is_instance_valid(node):
-			continue
-		var age: float = float(d["age"]) + delta
-		d["age"] = age
-		var max_age: float = float(d["max_age"])
-
-		if age >= max_age:
-			node.queue_free()
-			continue
-
-		if not bool(d["settled"]):
-			var vel: Vector3 = d["vel"]
-			vel.y -= 18.5 * delta
-			node.position += vel * delta
-			var rvel: Vector3 = d["rot_vel"]
-			node.rotation += rvel * delta
-
-			if node.position.y <= 0.16:
-				node.position.y = 0.16
-				if absf(vel.y) > 1.8:
-					vel.y = -vel.y * 0.34
-					vel.x *= 0.62
-					vel.z *= 0.62
-					d["rot_vel"] = rvel * 0.55
-				else:
-					vel = Vector3.ZERO
-					d["settled"] = true
-			d["vel"] = vel
-
-		# Fade/shrink smoothly near end of lifetime
-		if age > max_age - 1.4:
-			var t: float = clampf((max_age - age) / 1.4, 0.0, 1.0)
-			node.scale = Vector3.ONE * t
-
-		keep.append(d)
-	_active_debris = keep
+	for i in range(2):
+		var visual := MeshInstance3D.new()
+		var mesh := BoxMesh.new()
+		mesh.size = Vector3(1.05, 0.62, 1.0)
+		visual.mesh = mesh
+		visual.material_override = _stone_mat
+		var body := ArenaDebrisChunk.new()
+		var side := -1.0 if i == 0 else 1.0
+		body.transform = Transform3D(Basis(Vector3.UP, side * 0.16), Vector3(side * 0.32, 6.05, 0.0))
+		body.configure(
+			visual, impact_world, 9.0, 6.5,
+			Vector3(randf_range(-8.0, 8.0), randf_range(-3.0, 3.0), randf_range(-8.0, 8.0)),
+			18.0, Vector3(side, 0.0, 0.35)
+		)
+		_debris_root.add_child(body)
+		_active_debris.append(body)
 
 
 func _clear_debris() -> void:
-	for d in _active_debris:
-		var node: MeshInstance3D = d["node"] as MeshInstance3D
-		if node and is_instance_valid(node):
-			node.queue_free()
+	for body in _active_debris:
+		if body and is_instance_valid(body):
+			body.queue_free()
 	_active_debris.clear()
 
 

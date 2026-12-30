@@ -23,33 +23,35 @@ void fragment() {
 	float mask_accent = 0.0;
 
 	if (shape_mode == 0) {
-		// CIRCLE
+		// CIRCLE — Gothic astrolabe sigil with double outer rim & 12 clock ticks
 		float r = length(p);
 		float outer_r = 0.94;
+		float inner_rim = 0.86;
 		float inside = 1.0 - smoothstep(outer_r - 0.015, outer_r + 0.015, r);
-		mask_border = (1.0 - smoothstep(border_width * 0.4, border_width, abs(r - outer_r))) * 1.15;
+		float b1 = 1.0 - smoothstep(border_width * 0.35, border_width * 0.90, abs(r - outer_r));
+		float b2 = (1.0 - smoothstep(border_width * 0.20, border_width * 0.48, abs(r - inner_rim))) * 0.58;
+		mask_border = max(b1, b2) * 1.15;
 		float fill_r = mix(0.04, outer_r, prog);
-		mask_fill = (1.0 - smoothstep(fill_r - 0.02, fill_r + 0.02, r)) * inside * (0.28 + 0.34 * prog);
-		mask_wave = exp(-pow((r - fill_r) / 0.038, 2.0)) * inside * 1.25;
-		// Subtle compass ticks inside circle
+		mask_fill = (1.0 - smoothstep(fill_r - 0.02, fill_r + 0.02, r)) * inside * (0.14 + 0.20 * prog) * smoothstep(0.0, 0.65, r / max(fill_r, 0.05));
+		mask_wave = exp(-pow((r - fill_r) / 0.030, 2.0)) * inside * 1.25;
 		float angle = atan(p.y, p.x);
-		float spoke = pow(max(0.0, abs(cos(angle * 2.0))), 28.0);
-		mask_accent = spoke * inside * (0.14 + 0.16 * smoothstep(0.2, 0.9, r));
+		float ticks = pow(max(0.0, abs(cos(angle * 6.0))), 36.0) * smoothstep(0.76, 0.82, r) * (1.0 - smoothstep(0.92, 0.95, r));
+		float cross_spokes = pow(max(0.0, abs(cos(angle * 2.0))), 40.0) * inside * 0.16;
+		mask_accent = ticks * 0.65 + cross_spokes;
 	} else if (shape_mode == 1) {
 		// LINE (fills from +Z origin [p.y = +1] forward toward -Z [p.y = -1])
 		float half_w = 0.86;
 		float len_mask = (1.0 - smoothstep(0.95, 1.0, abs(p.y))) * (1.0 - smoothstep(half_w - 0.02, half_w + 0.02, abs(p.x)));
-		float side_edge = (1.0 - smoothstep(border_width * 0.4, border_width * 1.1, abs(abs(p.x) - half_w))) * (1.0 - smoothstep(0.96, 1.0, abs(p.y)));
-		float cap_edge = (1.0 - smoothstep(border_width * 0.4, border_width * 1.1, abs(abs(p.y) - 0.96))) * (1.0 - smoothstep(half_w, half_w + 0.02, abs(p.x)));
+		float side_edge = (1.0 - smoothstep(border_width * 0.35, border_width * 0.95, abs(abs(p.x) - half_w))) * (1.0 - smoothstep(0.96, 1.0, abs(p.y)));
+		float cap_edge = (1.0 - smoothstep(border_width * 0.35, border_width * 0.95, abs(abs(p.y) - 0.96))) * (1.0 - smoothstep(half_w, half_w + 0.02, abs(p.x)));
 		mask_border = max(side_edge, cap_edge) * 1.15;
 
 		float t_along = 1.0 - UV.y; // 0 at origin (+Z), 1 at tip (-Z)
 		float fill_edge = smoothstep(prog + 0.03, prog - 0.03, t_along);
-		mask_fill = fill_edge * len_mask * (0.26 + 0.36 * prog);
-		mask_wave = exp(-pow((t_along - prog) / 0.042, 2.0)) * len_mask * 1.3;
-		// Animated forward chevrons
+		mask_fill = fill_edge * len_mask * (0.14 + 0.20 * prog);
+		mask_wave = exp(-pow((t_along - prog) / 0.034, 2.0)) * len_mask * 1.3;
 		float chev = sin((t_along * 10.0 - abs(p.x) * 2.8) - TIME * 7.5);
-		mask_accent = smoothstep(0.55, 0.95, chev) * len_mask * 0.28;
+		mask_accent = smoothstep(0.62, 0.96, chev) * len_mask * 0.22;
 	} else if (shape_mode == 2) {
 		// CONE (apex near p.y = 0.90, fanning forward along -Z [p.y decreasing])
 		vec2 origin = vec2(0.0, 0.90);
@@ -62,31 +64,31 @@ void fragment() {
 		float in_dist = (1.0 - smoothstep(max_r - 0.02, max_r + 0.02, dist)) * smoothstep(0.01, 0.05, dist);
 		float inside = in_ang * in_dist;
 
-		float arc_edge = (1.0 - smoothstep(border_width * 0.5, border_width * 1.3, abs(dist - max_r))) * in_ang;
+		float arc_edge = (1.0 - smoothstep(border_width * 0.42, border_width * 1.15, abs(dist - max_r))) * in_ang;
 		float side_line_dist = abs(ang - half_ang) * dist;
-		float side_edge = (1.0 - smoothstep(border_width * 0.4, border_width * 1.1, side_line_dist)) * in_dist;
+		float side_edge = (1.0 - smoothstep(border_width * 0.35, border_width * 0.95, side_line_dist)) * in_dist;
 		mask_border = max(arc_edge, side_edge) * 1.15;
 
 		float fill_r = mix(0.06, max_r, prog);
-		mask_fill = (1.0 - smoothstep(fill_r - 0.03, fill_r + 0.03, dist)) * inside * (0.28 + 0.34 * prog);
-		mask_wave = exp(-pow((dist - fill_r) / 0.055, 2.0)) * inside * 1.25;
-		float radial_ticks = smoothstep(0.82, 0.98, cos(ang * 8.0)) * inside * 0.16;
+		mask_fill = (1.0 - smoothstep(fill_r - 0.03, fill_r + 0.03, dist)) * inside * (0.14 + 0.19 * prog);
+		mask_wave = exp(-pow((dist - fill_r) / 0.044, 2.0)) * inside * 1.25;
+		float radial_ticks = smoothstep(0.86, 0.98, cos(ang * 10.0)) * inside * 0.16;
 		mask_accent = radial_ticks;
 	} else {
-		// RING (annular shockwave band)
+		// RING (annular shockwave band with crisp double gothic filigree)
 		float r = length(p);
 		float outer_r = 0.94;
 		float inner_r = max(0.08, outer_r - ring_thickness);
 		float in_band = smoothstep(inner_r - 0.015, inner_r + 0.015, r) * (1.0 - smoothstep(outer_r - 0.015, outer_r + 0.015, r));
-		float b_out = 1.0 - smoothstep(border_width * 0.35, border_width, abs(r - outer_r));
-		float b_in = 1.0 - smoothstep(border_width * 0.35, border_width, abs(r - inner_r));
-		mask_border = max(b_out, b_in) * 1.15;
+		float b_out = 1.0 - smoothstep(border_width * 0.30, border_width * 0.85, abs(r - outer_r));
+		float b_in = 1.0 - smoothstep(border_width * 0.30, border_width * 0.85, abs(r - inner_r));
+		mask_border = max(b_out, b_in) * 1.12;
 
 		float mid_r = mix(inner_r, outer_r, prog);
-		mask_wave = exp(-pow((r - mid_r) / 0.036, 2.0)) * in_band * 1.3;
-		mask_fill = in_band * (0.22 + 0.42 * prog);
+		mask_wave = exp(-pow((r - mid_r) / 0.028, 2.0)) * in_band * 1.25;
+		mask_fill = in_band * (0.11 + 0.22 * prog);
 		float angle = atan(p.y, p.x);
-		mask_accent = smoothstep(0.4, 0.95, sin(angle * 12.0 + TIME * 4.0)) * in_band * 0.22;
+		mask_accent = pow(max(0.0, abs(cos(angle * 6.0))), 26.0) * in_band * 0.32;
 	}
 
 	float total = (mask_border * 1.0 + mask_fill + mask_wave * 1.25 + mask_accent) * pulse;

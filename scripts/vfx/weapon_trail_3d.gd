@@ -74,6 +74,7 @@ func setup(base_node: Node3D, tip_node: Node3D, color: Color = Color(0.55, 0.85,
 
 func set_emitting(active: bool) -> void:
 	if active and not _emitting:
+		_samples.clear()
 		_emitting = true
 		_try_record_sample(true)
 	else:
@@ -130,13 +131,18 @@ func _try_record_sample(force: bool) -> void:
 
 	if not force and _samples.size() > 0:
 		var last: Dictionary = _samples[_samples.size() - 1]
-		var moved_sq := maxf(bp.distance_squared_to(last["base"]), tp.distance_squared_to(last["tip"]))
-		if moved_sq < min_sample_dist * min_sample_dist:
-			# Refresh timestamp of latest edge so live blade stays attached smoothly
-			last["base"] = bp
-			last["tip"] = tp
-			last["time"] = _clock
-			return
+		var tip_jump: float = tp.distance_to(last["tip"])
+		var dt_gap: float = _clock - float(last["time"])
+		if tip_jump > 3.2 or dt_gap > 0.09:
+			_samples.clear()
+		else:
+			var moved_sq := maxf(bp.distance_squared_to(last["base"]), tip_jump * tip_jump)
+			if moved_sq < min_sample_dist * min_sample_dist:
+				# Refresh timestamp of latest edge so live blade stays attached smoothly
+				last["base"] = bp
+				last["tip"] = tp
+				last["time"] = _clock
+				return
 
 	_samples.append({
 		"base": bp,

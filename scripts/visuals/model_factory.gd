@@ -15,6 +15,8 @@ const TEX_STEEL := "res://assets/textures/characters/gothic_steel"
 const TEX_CRIMSON_IRON := "res://assets/textures/characters/crimson_frost_iron"
 const TEX_CHAINMAIL := "res://assets/textures/characters/chainmail"
 const TEX_CLOAK := "res://assets/textures/characters/woven_cloak"
+const TEX_VELVET_COAT := "res://assets/textures/characters/crimson_velvet_coat"
+const TEX_BURLAP := "res://assets/textures/characters/burlap_sack"
 const TEX_FUR := "res://assets/textures/characters/wolf_fur"
 
 const PLAYER_TARGET_HEIGHT := 1.85
@@ -70,20 +72,18 @@ static func build_player_visual() -> Node3D:
 	body_pivot.name = "BodyPivot"
 	root.add_child(body_pivot)
 
+	# Always build articulated procedural rig so Hip/Knee pivots, WinterCloak,
+	# ChainmailSkirt, FurCowl, and all limb sockets remain 100% animated.
+	_build_procedural_player(body_pivot)
+
 	var glb_loaded := false
 	var knight_scene := _try_load_glb_scene(PLAYER_MODEL_PATH)
 	if knight_scene != null:
 		var inst := knight_scene.instantiate() as Node3D
 		if inst != null:
-			inst.name = "ImportedPlayerModel"
-			body_pivot.add_child(inst)
-			_normalize_node_height(inst, PLAYER_TARGET_HEIGHT, true)
-			_ensure_player_rig_pivots(body_pivot, inst)
-			_expose_animation_player(root, inst)
+			_graft_player_glb(body_pivot, inst)
+			inst.free()
 			glb_loaded = true
-
-	if not glb_loaded:
-		_build_procedural_player(body_pivot)
 
 	var weapon_socket := body_pivot.find_child("WeaponSocket", true, false) as Node3D
 	if weapon_socket == null:
@@ -111,21 +111,18 @@ static func build_santa_visual() -> Node3D:
 	body_pivot.name = "BodyPivot"
 	root.add_child(body_pivot)
 
+	# Always build SantaSculptor rig so the 420-lock severable BeardMultiMesh,
+	# 35,000+ GPU fur strands, CoatSkirt, Boots, and candle-lit antlers stay live.
+	SantaSculptor.build(body_pivot)
+
 	var glb_loaded := false
 	var santa_scene := _try_load_glb_scene(SANTA_MODEL_PATH)
 	if santa_scene != null:
 		var inst := santa_scene.instantiate() as Node3D
 		if inst != null:
-			inst.name = "ImportedSantaModel"
-			body_pivot.add_child(inst)
-			_normalize_node_height(inst, SANTA_TARGET_HEIGHT, true)
-			_ensure_santa_rig_pivots(body_pivot, inst)
-			_expose_animation_player(root, inst)
-			_tag_imported_santa_meshes(inst)
+			_graft_santa_glb(body_pivot, inst)
+			inst.free()
 			glb_loaded = true
-
-	if not glb_loaded:
-		SantaSculptor.build(body_pivot)
 
 	var weapon_socket := body_pivot.find_child("WeaponSocket", true, false) as Node3D
 	if weapon_socket == null:
@@ -286,11 +283,14 @@ static func apply_santa_phase_visuals(visual_root: Node3D, phase: int) -> void:
 			"mantle":
 				mat.albedo_color = mantle_albedo
 			"robe":
-				# Cloth stays red, then scorches and smoulders as he burns.
-				mat.albedo_color = [Color(0.40, 0.022, 0.025), Color(0.33, 0.020, 0.018), Color(0.085, 0.012, 0.012)][clamped_phase - 1]
+				# Rich textured crimson velvet scorches and smoulders across phases.
+				if mat.albedo_texture != null:
+					mat.albedo_color = [Color(0.96, 0.88, 0.88), Color(0.78, 0.56, 0.50), Color(0.32, 0.16, 0.16)][clamped_phase - 1]
+				else:
+					mat.albedo_color = [Color(0.40, 0.022, 0.025), Color(0.33, 0.020, 0.018), Color(0.085, 0.012, 0.012)][clamped_phase - 1]
 				mat.emission_enabled = clamped_phase == 3
 				mat.emission = Color(0.9, 0.10, 0.02)
-				mat.emission_energy_multiplier = 0.02
+				mat.emission_energy_multiplier = 0.08
 			"crown":
 				mat.albedo_color = crown_albedo
 				mat.emission_enabled = true
@@ -1074,10 +1074,26 @@ static func _build_player_greatsword() -> Node3D:
 		var inst := glb_scene.instantiate() as Node3D
 		if inst != null:
 			inst.name = "HearthfireGreatswordGLB"
-			_normalize_weapon_length(inst, PLAYER_WEAPON_LENGTH)
+			var steel_pbr := _make_pbr_mat(TEX_STEEL, Color(1.06, 1.08, 1.12), Vector3(1.2, 3.4, 1.0), 0.72, 1.0, 0.58, 0.34, 0.48)
+			var dark_pbr := _make_pbr_mat(TEX_STEEL, Color(0.38, 0.40, 0.46), Vector3(1.5, 1.5, 1.0), 1.25, 0.96, 0.84, 0.25, 0.30)
+			var ember_mat := _make_mat(Color(1.0, 0.56, 0.16), 0.2, 0.22, Color(1.0, 0.44, 0.08), 3.4)
+			var meshes: Array[MeshInstance3D] = []
+			_collect_meshes(inst, meshes)
+			for mi in meshes:
+				var n := String(mi.name)
+				if n == "Blade":
+					mi.material_override = steel_pbr
+				elif n in ["Pommel", "CrossguardCore", "Quillon_L", "Quillon_R", "ParryLug_L", "ParryLug_R"]:
+					mi.material_override = dark_pbr
+				elif n.begins_with("Ember") or n.begins_with("BladeRune") or n.begins_with("PommelGem"):
+					mi.material_override = ember_mat
 			var wrap := Node3D.new()
 			wrap.name = "HearthfireGreatsword"
 			wrap.add_child(inst)
+			var tip := Marker3D.new()
+			tip.name = "WeaponTip"
+			tip.position = Vector3(0.0, 1.38, 0.0)
+			wrap.add_child(tip)
 			return wrap
 
 	var sword := Node3D.new()
@@ -1158,10 +1174,41 @@ static func _build_santa_halberd() -> Node3D:
 		var inst := glb_scene.instantiate() as Node3D
 		if inst != null:
 			inst.name = "CinderfrostHalberdGLB"
-			_normalize_weapon_length(inst, SANTA_WEAPON_LENGTH)
+			var stripe := ShaderMaterial.new()
+			stripe.shader = preload("res://shaders/candy_stripe.gdshader")
+			stripe.set_shader_parameter("turns", 1.0)
+			stripe.set_shader_parameter("pitch", 15.0)
+			stripe.set_shader_parameter("snow_amount", 0.12)
+			var ice := ShaderMaterial.new()
+			ice.shader = preload("res://shaders/war_ice.gdshader")
+			var tip_ice := ice.duplicate() as ShaderMaterial
+			tip_ice.set_shader_parameter("edge_on_u", 0.0)
+			var iron := _make_pbr_mat(TEX_STEEL, Color(0.28, 0.30, 0.34), Vector3(1.5, 4.0, 1.0), 1.2, 0.96, 0.72, 0.25)
+			var core := _make_mat(Color(1.0, 0.6, 0.2), 0.1, 0.24, Color(1.0, 0.55, 0.2), 2.4)
+			var meshes: Array[MeshInstance3D] = []
+			_collect_meshes(inst, meshes)
+			for mi in meshes:
+				var n := String(mi.name)
+				if n == "CandyShaft":
+					mi.material_override = stripe
+				elif n == "FrostBlade":
+					mi.material_override = ice
+					mi.set_meta("phase_role", "ice_blade")
+				elif n == "SpearTip":
+					mi.material_override = tip_ice
+					mi.set_meta("phase_role", "ice_blade")
+				elif n == "LanternCore":
+					mi.material_override = core
+					mi.set_meta("phase_role", "maul")
+				elif n in ["PommelSpike", "RearFluke"] or n.begins_with("LanternCap") or n.begins_with("LanternFoot") or n.begins_with("LanternBar"):
+					mi.material_override = iron
 			var wrap := Node3D.new()
 			wrap.name = "CinderfrostHalberd"
 			wrap.add_child(inst)
+			var tip := Marker3D.new()
+			tip.name = "WeaponTip"
+			tip.position = Vector3(0.0, 3.60, -0.22)
+			wrap.add_child(tip)
 			return wrap
 
 	return SantaSculptor.build_crook()
@@ -1172,15 +1219,15 @@ static func _build_santa_halberd() -> Node3D:
 # ---------------------------------------------------------------------------
 
 static func _build_procedural_player(body_pivot: Node3D) -> void:
-	var steel := _make_pbr_mat(TEX_STEEL, Color(0.92, 0.94, 0.98), Vector3(1.6, 1.6, 1.0), 1.05, 1.0, 0.85, 0.32, 0.38)
-	var dark_steel := _make_pbr_mat(TEX_STEEL, Color(0.46, 0.48, 0.54), Vector3(1.6, 1.6, 1.0), 1.25, 0.98, 0.94, 0.28, 0.30)
-	var chainmail := _make_pbr_mat(TEX_CHAINMAIL, Color(0.92, 0.94, 0.96), Vector3(2.8, 2.2, 1.0), 1.45, 0.95, 0.92, 0.22, 0.0, true)
-	var cloak_mat := _make_pbr_mat(TEX_CLOAK, Color(0.96, 0.84, 0.86), Vector3(1.2, 1.2, 1.0), 1.15, 0.65, 1.0, 0.26, 0.0, true)
-	var fur_mat := _make_pbr_mat(TEX_FUR, Color(0.84, 0.83, 0.85), Vector3(2.2, 1.2, 1.0), 1.20, 0.0, 1.0, 0.34, 0.0, true)
-	var leather := _make_mat(Color(0.18, 0.11, 0.08), 0.08, 0.78)
+	var steel := _make_pbr_mat(TEX_STEEL, Color(0.34, 0.40, 0.48), Vector3(1.6, 1.6, 1.0), 1.10, 0.96, 0.28, 0.46, 0.16)
+	var dark_steel := _make_pbr_mat(TEX_STEEL, Color(0.075, 0.092, 0.125), Vector3(1.6, 1.6, 1.0), 1.25, 0.90, 0.36, 0.34, 0.10)
+	var chainmail := _make_pbr_mat(TEX_CHAINMAIL, Color(0.24, 0.28, 0.34), Vector3(2.8, 2.2, 1.0), 1.30, 0.74, 0.54, 0.20, 0.0, true)
+	var cloak_mat := _make_pbr_mat(TEX_CLOAK, Color(0.055, 0.072, 0.10), Vector3(1.2, 1.2, 1.0), 1.15, 0.08, 0.88, 0.20, 0.0, true)
+	var fur_mat := _make_pbr_mat(TEX_FUR, Color(0.38, 0.41, 0.46), Vector3(2.2, 1.2, 1.0), 1.20, 0.0, 0.92, 0.28, 0.0, true)
+	var leather := _make_mat(Color(0.095, 0.061, 0.043), 0.06, 0.82)
 	var brass := _make_mat(Color(0.54, 0.42, 0.24), 0.86, 0.30)
 	var visor_glow := _make_mat(Color(1.0, 0.70, 0.32), 0.1, 0.2, Color(1.0, 0.54, 0.16), 2.4)
-	var plume_mat := _make_pbr_mat(TEX_CLOAK, Color(1.18, 0.42, 0.40), Vector3(1.0, 2.0, 1.0), 0.9, 0.2, 0.95, 0.32, 0.0, true)
+	var plume_mat := _make_pbr_mat(TEX_CLOAK, Color(0.42, 0.105, 0.12), Vector3(1.0, 2.0, 1.0), 0.9, 0.2, 0.72, 0.32, 0.0, true)
 
 	# Sculpted articulated legs & sabatons planted cleanly at Y = 0
 	var greave_prof: Array[Vector2] = [
@@ -1258,9 +1305,15 @@ static func _build_procedural_player(body_pivot: Node3D) -> void:
 	var cowl_prof: Array[Vector2] = [Vector2(0.285, 0.53), Vector2(0.268, 0.59), Vector2(0.224, 0.64), Vector2(0.168, 0.65)]
 	_add_mesh(torso, "FurCowl", _build_lathe_mesh(cowl_prof, 36, true, true, 2.4, 1.0, Vector2(1.12, 0.88), 0.065, 14), Vector3(0.0, 0.0, 0.02), Vector3.ZERO, fur_mat)
 
-	# Subdivided 36x28 draped pleated tattered winter cloak
-	var cloak_mesh := _build_draped_cloak_mesh(36, 28, 0.46, 0.76, 1.12, 0.24, 0.036, 5.5, 0.14, 7, 0.06)
-	_add_mesh(torso, "WinterCloak", cloak_mesh, Vector3(0.0, 0.60, 0.14), Vector3.ZERO, cloak_mat)
+	# Flowing WinterCloak on TorsoPivot displaying the antique-gold sun-clock sigil & frosted hem
+	var hero_cloak_mat := _make_pbr_mat(TEX_CLOAK, Color(0.92, 0.94, 0.98), Vector3(1.0, 1.0, 1.0), 1.25, 0.15, 0.92, 0.28, 0.0, true)
+	hero_cloak_mat.uv1_scale = Vector3(1.0 / 1.4, 1.0 / 1.8, 1.0)
+	_add_mesh(torso, "WinterCloak", _build_draped_cloak_mesh(30, 22, 0.44, 0.88, 1.24, 0.16, 0.032, 5.0, 0.11, 13, 0.07), Vector3(0.0, 0.56, 0.14), Vector3.ZERO, hero_cloak_mat)
+	for side_c: float in [-1.0, 1.0]:
+		var clasp := SphereMesh.new()
+		clasp.radius = 0.026
+		clasp.height = 0.04
+		_add_mesh(torso, "CloakClasp_%s" % ("L" if side_c < 0.0 else "R"), clasp, Vector3(side_c * 0.20, 0.56, 0.08), Vector3.ZERO, brass)
 
 	# Head Pivot — Sculpted Gothic Sallet Helm + glowing slit + multi-ribbon plume
 	var head := Node3D.new()
@@ -1338,6 +1391,119 @@ static func _build_player_arm(
 # ---------------------------------------------------------------------------
 # Sculpted Saint Nicholas, Lord of Ash & Frost (~3.85m colossal, facing -Z)
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Hybrid Blender GLB grafting helpers (preserve articulated pivots & shaders)
+# ---------------------------------------------------------------------------
+
+static func _clear_owner_recursive(node: Node) -> void:
+	node.owner = null
+	for child in node.get_children():
+		_clear_owner_recursive(child)
+
+
+static func _graft_node(source_root: Node3D, node_name: String, target_parent: Node3D, mat_override: Material = null, phase_role: String = "", local_pos: Variant = null, local_rot_deg: Variant = null) -> Node3D:
+	if target_parent == null:
+		return null
+	var src := source_root.find_child(node_name, true, false) as Node3D
+	if src == null:
+		return null
+	if src.get_parent() != null:
+		src.get_parent().remove_child(src)
+	_clear_owner_recursive(src)
+	var existing := target_parent.get_node_or_null(NodePath(String(src.name))) as Node3D
+	if existing != null:
+		existing.visible = false
+		existing.name = String(src.name) + "_ProcBase"
+	if local_pos != null:
+		src.position = local_pos as Vector3
+	if local_rot_deg != null:
+		src.rotation_degrees = local_rot_deg as Vector3
+	var meshes: Array[MeshInstance3D] = []
+	_collect_meshes(src, meshes)
+	for mi in meshes:
+		if mat_override != null:
+			mi.material_override = mat_override
+		if not phase_role.is_empty():
+			mi.set_meta("phase_role", phase_role)
+	target_parent.add_child(src)
+	return src
+
+
+static func _hide_node(parent: Node3D, node_name: String) -> void:
+	if parent == null:
+		return
+	var n := parent.find_child(node_name, true, false) as Node3D
+	if n != null:
+		n.visible = false
+		n.name = node_name + "_ProcBase"
+
+
+static func _graft_player_glb(body_pivot: Node3D, glb_inst: Node3D) -> void:
+	var steel := _make_pbr_mat(TEX_STEEL, Color(0.36, 0.42, 0.50), Vector3(1.6, 1.6, 1.0), 1.15, 0.96, 0.27, 0.48, 0.16)
+	var dark_steel := _make_pbr_mat(TEX_STEEL, Color(0.085, 0.10, 0.135), Vector3(1.6, 1.6, 1.0), 1.25, 0.92, 0.35, 0.36, 0.10)
+	var brass := _make_mat(Color(0.68, 0.52, 0.24), 0.88, 0.28)
+
+	var head := body_pivot.find_child("HeadPivot", true, false) as Node3D
+	var torso := body_pivot.find_child("TorsoPivot", true, false) as Node3D
+	var l_arm := body_pivot.find_child("LeftArmPivot", true, false) as Node3D
+	var r_arm := body_pivot.find_child("RightArmPivot", true, false) as Node3D
+	var knee_l := body_pivot.find_child("KneeL", true, false) as Node3D
+	var knee_r := body_pivot.find_child("KneeR", true, false) as Node3D
+
+	if _graft_node(glb_inst, "SalletHelm", head, steel) != null:
+		_hide_node(head, "SalletHelm")
+	_graft_node(glb_inst, "SalletBrowTrim", head, brass)
+
+	if _graft_node(glb_inst, "MaximilianCuirass", torso, steel) != null:
+		_hide_node(torso, "Cuirass")
+	if _graft_node(glb_inst, "CuirassKeel", torso, dark_steel) != null:
+		_hide_node(torso, "CuirassKeel")
+
+	if _graft_node(glb_inst, "WingedPauldron_L", l_arm, steel) != null:
+		_hide_node(l_arm, "PauldronShell")
+	if _graft_node(glb_inst, "WingedPauldron_R", r_arm, steel) != null:
+		_hide_node(r_arm, "PauldronShell")
+	if _graft_node(glb_inst, "ArticulatedGauntlet_L", l_arm, dark_steel) != null:
+		_hide_node(l_arm, "Gauntlet")
+	if _graft_node(glb_inst, "ArticulatedGauntlet_R", r_arm, dark_steel) != null:
+		_hide_node(r_arm, "Gauntlet")
+
+	if _graft_node(glb_inst, "FlutedGreave_L", knee_l, steel) != null:
+		_hide_node(knee_l, "Greave_L")
+	if _graft_node(glb_inst, "FlutedGreave_R", knee_r, steel) != null:
+		_hide_node(knee_r, "Greave_R")
+
+
+static func _graft_santa_glb(body_pivot: Node3D, glb_inst: Node3D) -> void:
+	var frost_steel := _make_pbr_mat(TEX_STEEL, Color(0.36, 0.44, 0.56), Vector3(1.5, 1.5, 1.0), 1.15, 0.96, 0.26, 0.52, 0.18)
+	var dark_iron := _make_pbr_mat(TEX_STEEL, Color(0.10, 0.12, 0.16), Vector3(1.5, 1.5, 1.0), 1.25, 0.92, 0.36, 0.36, 0.08)
+	var gold := _make_mat(Color(0.76, 0.52, 0.18), 0.90, 0.28)
+
+	var torso := body_pivot.find_child("TorsoPivot", true, false) as Node3D
+	var l_arm := body_pivot.find_child("LeftArmPivot", true, false) as Node3D
+	var r_arm := body_pivot.find_child("RightArmPivot", true, false) as Node3D
+	var crown_sock := body_pivot.find_child("CrownSocket", true, false) as Node3D
+	var furnace_sock := body_pivot.find_child("FurnaceMantleSocket", true, false) as Node3D
+
+	if _graft_node(glb_inst, "CathedralPauldron_L", l_arm, frost_steel, "armor") != null:
+		_hide_node(l_arm, "FrostforgedPauldron")
+	if _graft_node(glb_inst, "CathedralPauldron_R", r_arm, frost_steel, "armor") != null:
+		_hide_node(r_arm, "FrostforgedPauldron")
+	_graft_node(glb_inst, "PauldronTrim_L", l_arm, gold)
+	_graft_node(glb_inst, "PauldronTrim_R", r_arm, gold)
+
+	# Frost-iron spiked crown circlet crowning Santa's hat & antlers
+	_graft_node(glb_inst, "FrostCrownCirclet", crown_sock, dark_iron, "crown", Vector3(0.0, 0.06, 0.0))
+	for k in range(8):
+		_graft_node(glb_inst, "CrownSpire_%d" % k, crown_sock, frost_steel, "crown")
+
+	# Chained Naughty List Ledger Tome hanging from Santa's left belt hip
+	_graft_node(glb_inst, "NaughtyLedgerTome", torso, null, "", Vector3(-0.88, -0.02, -0.26), Vector3(10.0, 22.0, -8.0))
+
+	# Wrought-iron dorsal furnace cage hugging the burlap coal sack
+	_graft_node(glb_inst, "FurnaceIronFrame", furnace_sock, dark_iron, "armor", Vector3(0.0, 0.0, 0.0), Vector3(-10.0, 0.0, -9.0))
+
 
 # ---------------------------------------------------------------------------
 # GLB loading & rig normalization helpers

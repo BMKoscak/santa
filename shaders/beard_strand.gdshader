@@ -1,7 +1,8 @@
 shader_type spatial;
 render_mode blend_mix, depth_prepass_alpha, cull_disabled;
 
-uniform float ember_tip_glow : hint_range(0.0, 2.0) = 0.0;
+uniform float ember_tip : hint_range(0.0, 2.0) = 0.0;
+uniform float char_amount : hint_range(0.0, 1.0) = 0.0;
 uniform vec4 root_color : source_color = vec4(0.46, 0.45, 0.48, 1.0);
 uniform vec4 tip_color : source_color = vec4(0.93, 0.94, 0.97, 1.0);
 uniform vec4 ember_color : source_color = vec4(1.0, 0.34, 0.06, 1.0);
@@ -18,9 +19,16 @@ float hash11(float p) {
 void vertex() {
 	float v = clamp(UV.y, 0.0, 1.0); // 0=pinned at jaw root, 1=fluttering tip
 	float w = v * v;
+	float seed = INSTANCE_CUSTOM.x;
+	float joint_0 = (INSTANCE_CUSTOM.y * 2.0 - 1.0) * smoothstep(0.0, 0.42, v);
+	float joint_1 = (INSTANCE_CUSTOM.z * 2.0 - 1.0) * smoothstep(0.27, 0.72, v);
+	float joint_2 = (INSTANCE_CUSTOM.w * 2.0 - 1.0) * smoothstep(0.60, 1.0, v);
+	float bend = joint_0 + joint_1 + joint_2;
+	VERTEX.z += sin(bend) * v * 0.34;
+	VERTEX.y -= (1.0 - cos(bend)) * v * 0.14;
 	float t = TIME;
-	float wave_x = sin(t * 2.6 + VERTEX.x * 7.0 + v * 3.8) * sway_strength * w;
-	float wave_z = cos(t * 2.1 + VERTEX.z * 6.0 + v * 3.1) * sway_strength * 0.7 * w;
+	float wave_x = sin(t * 2.2 + seed * 6.2831 + v * 3.8) * sway_strength * w;
+	float wave_z = cos(t * 1.8 + seed * 10.1 + v * 3.1) * sway_strength * 0.7 * w;
 	VERTEX.x += wave_x;
 	VERTEX.z += wave_z;
 }
@@ -53,12 +61,13 @@ void fragment() {
 	// Anisotropic frost/silver sheen band across mid-beard
 	float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 	float sheen = pow(1.0 - ndv, 2.2) * 0.35 + exp(-pow((v - 0.45) / 0.22, 2.0)) * 0.14;
-	hair_col += vec3(0.78, 0.86, 0.98) * sheen * (1.0 - clamp(ember_tip_glow * 0.5, 0.0, 0.6));
+	hair_col += vec3(0.78, 0.86, 0.98) * sheen * (1.0 - clamp(ember_tip * 0.5, 0.0, 0.6));
 
 	// Smoldering coal-orange/crimson tips in Phase 2 & 3!
 	float pulse = 0.78 + 0.22 * sin(TIME * 5.2 + s_rnd * 6.28 + v * 4.5);
-	float tip_mask = smoothstep(0.56, 0.98, v) * clamp(ember_tip_glow, 0.0, 2.0) * (0.65 + 0.35 * fiber);
-	vec3 ash_col = mix(hair_col, vec3(0.14, 0.10, 0.09), clamp(smoothstep(0.52, 0.85, v) * ember_tip_glow * 0.68, 0.0, 0.82));
+	float tip_mask = smoothstep(0.56, 0.98, v) * clamp(ember_tip, 0.0, 2.0) * (0.65 + 0.35 * fiber);
+	vec3 ash_col = mix(hair_col, vec3(0.14, 0.10, 0.09), clamp(smoothstep(0.52, 0.85, v) * ember_tip * 0.68, 0.0, 0.82));
+	ash_col = mix(ash_col, vec3(0.055, 0.047, 0.046), clamp(char_amount * smoothstep(0.2, 0.82, v), 0.0, 0.9));
 	vec3 final_em = mix(ember_color.rgb, vec3(1.0, 0.82, 0.30), smoothstep(0.84, 1.0, v)) * tip_mask * pulse * 1.65;
 
 	ALBEDO = ash_col;

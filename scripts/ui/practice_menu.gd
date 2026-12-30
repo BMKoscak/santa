@@ -66,8 +66,8 @@ func _build_ui() -> void:
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_panel.offset_left = -388
 	_panel.offset_right = -28
-	_panel.offset_top = -336
-	_panel.offset_bottom = 296
+	_panel.offset_top = -384
+	_panel.offset_bottom = 368
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var panel_style := _make_box(COL_BG, COL_GOLD, 1, 3)
@@ -121,6 +121,32 @@ func _build_ui() -> void:
 	_add_action_button(vbox, "Trigger Boss Posture Break", "break_boss_posture", COL_GOLD_BRIGHT)
 	_add_action_button(vbox, "Refill HP & Flasks", "heal_full", Color(0.45, 0.86, 0.56, 0.85))
 	_add_action_button(vbox, "Reset Full Encounter", "reset_fight", COL_GOLD)
+
+	vbox.add_child(_make_divider())
+	vbox.add_child(_make_section_label("CINEMATICS THEATER"))
+	var cine_grid := GridContainer.new()
+	cine_grid.columns = 2
+	cine_grid.add_theme_constant_override("h_separation", 6)
+	cine_grid.add_theme_constant_override("v_separation", 6)
+	vbox.add_child(cine_grid)
+	for pair: Array in [
+		["Prologue", "replay_prologue"],
+		["Boss Intro", "replay_boss_intro"],
+		["Phase 2 Cutscene", "replay_phase_2"],
+		["Phase 3 Eclipse", "replay_phase_3"],
+		["Dawn Ending", "replay_ending"],
+	]:
+		var cb := Button.new()
+		cb.text = str(pair[0])
+		cb.custom_minimum_size = Vector2(150, 28)
+		cb.focus_mode = Control.FOCUS_ALL
+		_style_button(cb, COL_GOLD)
+		var cmd: String = str(pair[1])
+		cb.pressed.connect(func() -> void:
+			set_open(false)
+			GameBus.practice_command_requested.emit(cmd)
+		)
+		cine_grid.add_child(cb)
 
 	vbox.add_child(_make_divider())
 

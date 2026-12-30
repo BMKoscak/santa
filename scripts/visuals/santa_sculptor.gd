@@ -12,18 +12,18 @@ const FLUTE_FREQ := 13
 
 static func build(body: Node3D) -> void:
 	var MF := ModelFactory
-	var cloth := MF._make_pbr_mat(MF.TEX_CLOAK, Color(1.0, 0.10, 0.09), Vector3(3.0, 3.0, 1.0), 0.45, 0.0, 1.0, 0.35)
-	# Woven albedo is dark crimson already; brighten through a flat red base instead.
-	cloth.albedo_texture = null
-	cloth.albedo_color = Color(0.40, 0.022, 0.025)
-	cloth.metallic_texture = null
-	cloth.roughness = 0.86
+	var cloth := MF._make_pbr_mat(MF.TEX_VELVET_COAT, Color(0.96, 0.88, 0.88), Vector3(2.8, 1.4, 1.0), 0.95, 1.0, 1.0, 0.35, 0.0, true)
+	cloth.roughness = 0.92
 	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var lining := MF._make_mat(Color(0.05, 0.012, 0.015), 0.0, 0.95)
 	var leather := MF._make_mat(Color(0.035, 0.028, 0.026), 0.0, 0.42, Color.BLACK, 0.0, false, false, 0.2)
 	var gold := MF._make_mat(Color(0.72, 0.48, 0.16), 0.9, 0.34)
 	var fur := HairBuilder.make_material(Color(0.40, 0.40, 0.44), Color(0.92, 0.92, 0.94), 0.02)
 	var pelt := HairBuilder.make_material(Color(0.10, 0.095, 0.11), Color(0.60, 0.61, 0.66), 0.035)
+	var frost_steel := MF._make_pbr_mat(MF.TEX_STEEL, Color(0.34, 0.41, 0.51), Vector3(1.5, 1.5, 1.0), 1.1, 0.96, 0.27, 0.50, 0.18)
+	var dark_steel := MF._make_pbr_mat(MF.TEX_STEEL, Color(0.085, 0.11, 0.16), Vector3(1.5, 1.5, 1.0), 1.1, 0.90, 0.36, 0.34, 0.08)
+	var cape_cloth := MF._make_pbr_mat(MF.TEX_CLOAK, Color(0.12, 0.15, 0.20), Vector3(2.0, 2.0, 1.0), 1.0, 0.12, 0.82, 0.22)
+	cape_cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var under_fur := MF._make_mat(Color(0.36, 0.36, 0.39), 0.0, 1.0)
 	var under_pelt := MF._make_mat(Color(0.12, 0.115, 0.13), 0.0, 1.0)
 	var hair_mats: Array[ShaderMaterial] = [fur, pelt]
@@ -104,15 +104,21 @@ static func build(body: Node3D) -> void:
 	torso.add_child(pelt_root)
 	MF._add_mesh(pelt_root, "MantleBase", MF._build_lathe_mesh(mantle, 48, true, true, 1.0, 1.0, msq, 0.04, 11), Vector3.ZERO, Vector3.ZERO, under_pelt)
 	HairBuilder.fur_on_lathe(pelt_root, "MantleFur", mantle, msq, 20000, 0.24, 0.015, pelt, 1.05, 0.60, 0.04, 11, 31)
+	var cape_root := Node3D.new()
+	cape_root.name = "WarlordCapeRoot"
+	cape_root.position = Vector3(0.0, 0.82, 0.48)
+	torso.add_child(cape_root)
+	var cape_mesh := MF._build_draped_cloak_mesh(28, 20, 0.94, 1.34, 1.62, 0.20, 0.042, 5.2, 0.16, 17, 0.11)
+	MF._add_mesh(cape_root, "WarlordCape", cape_mesh, Vector3.ZERO, Vector3.ZERO, cape_cloth)
+	var cape_hem := [Vector3(-0.65, -1.48, 0.35), Vector3(-0.34, -1.56, 0.37), Vector3(0.0, -1.52, 0.39), Vector3(0.34, -1.56, 0.37), Vector3(0.65, -1.48, 0.35)] as Array[Vector3]
+	HairBuilder.fur_on_path(cape_root, "WarlordCapeHemFur", cape_hem, 0.052, 1800, 0.095, 0.010, pelt, 0.75, 43)
 
 	# --- Coal sack on the back ---------------------------------------------------
 	var sock := Node3D.new()
 	sock.name = "FurnaceMantleSocket"
 	sock.position = Vector3(0.0, 0.96, 0.82)
 	torso.add_child(sock)
-	var burlap := MF._make_pbr_mat(MF.TEX_CLOAK, Color(0.24, 0.15, 0.085), Vector3(5.0, 5.0, 1.0), 1.4, 0.0, 1.0, 0.1)
-	burlap.albedo_texture = null
-	burlap.metallic_texture = null
+	var burlap := MF._make_pbr_mat(MF.TEX_BURLAP, Color(0.92, 0.88, 0.84), Vector3(2.6, 2.2, 1.0), 1.35, 0.0, 1.0, 0.12)
 	var sack: Array[Vector2] = [
 		Vector2(0.10, -1.18), Vector2(0.50, -1.10), Vector2(0.74, -0.76), Vector2(0.76, -0.34), Vector2(0.56, 0.10),
 		Vector2(0.27, 0.34), Vector2(0.22, 0.42), Vector2(0.36, 0.60),
@@ -137,6 +143,12 @@ static func build(body: Node3D) -> void:
 		arm.name = "RightArmPivot" if side > 0.0 else "LeftArmPivot"
 		arm.position = Vector3(side * 1.06, 1.22, 0.0)
 		torso.add_child(arm)
+		var pauldron_pos := Vector3(-side * 0.14, 0.06, 0.02)
+		MF._add_mesh(arm, "FrostforgedPauldron", MF._build_cathedral_pauldron_mesh(0.57, 0.49, 0.40), pauldron_pos, Vector3(0.0, 0.0, side * 0.06), frost_steel)
+		for lame in range(3):
+			var inset := float(lame) * 0.055
+			var lame_mesh := MF._build_fluted_pauldron_mesh(0.48 - inset, 0.41 - inset, 0.15, 7)
+			MF._add_mesh(arm, "PauldronLame_%d" % lame, lame_mesh, pauldron_pos + Vector3(0.0, -0.15 - float(lame) * 0.11, 0.025), Vector3(0.0, 0.0, side * 0.10), dark_steel if lame == 2 else frost_steel)
 		var sleeve: Array[Vector3] = [
 			Vector3(-side * 0.10, 0.08, 0.0), Vector3(side * 0.12, -0.24, 0.02), Vector3(side * 0.20, -0.62, 0.02),
 			Vector3(side * 0.20, -0.90, -0.13), Vector3(side * 0.19, -1.08, -0.28),
@@ -190,7 +202,11 @@ static func _build_head(torso: Node3D, cloth: StandardMaterial3D, _leather: Stan
 		MF._add_mesh(head, "Eye_" + ("L" if side < 0.0 else "R"), eye_mesh, Vector3(side * 0.115, 0.225, -0.272), Vector3.ZERO, eye, "eye", Vector3(1.25, 0.72, 0.8))
 
 	# --- Beard: solid under-form plus 420 individually severable locks -------------
-	var beard_mat := HairBuilder.make_material(Color(0.42, 0.41, 0.42), Color(0.95, 0.94, 0.92), 0.05)
+	var beard_mat := ShaderMaterial.new()
+	beard_mat.shader = preload("res://shaders/beard_strand.gdshader")
+	beard_mat.set_shader_parameter("root_color", Color(0.42, 0.41, 0.42))
+	beard_mat.set_shader_parameter("tip_color", Color(0.95, 0.94, 0.92))
+	beard_mat.set_shader_parameter("sway_strength", 0.006)
 	hair_mats.append(beard_mat)
 	var ub: Array[Vector2] = [Vector2(0.03, -1.02), Vector2(0.15, -0.72), Vector2(0.27, -0.34), Vector2(0.32, 0.0), Vector2(0.22, 0.05)]
 	MF._add_mesh(head, "BeardUnderform", MF._build_lathe_mesh(ub, 24, true, true, 1.0, 1.0, Vector2(1.05, 0.55)), Vector3(0.0, 0.0, -0.17), Vector3(10.0, 0.0, 0.0), under_fur)
@@ -256,7 +272,7 @@ static func _build_head(torso: Node3D, cloth: StandardMaterial3D, _leather: Stan
 	crown.name = "CrownSocket"
 	crown.position = Vector3(0.0, 0.39, 0.0)
 	head.add_child(crown)
-	var bone := MF._make_mat(Color(0.20, 0.135, 0.085), 0.0, 0.72, Color.BLACK, 0.0, false, false, 0.2)
+	var bone := MF._make_mat(Color(0.30, 0.37, 0.47), 0.64, 0.34, Color(0.12, 0.22, 0.36), 0.10, false, false, 0.36)
 	var wax := MF._make_mat(Color(0.86, 0.80, 0.66), 0.0, 0.5, Color(0.9, 0.45, 0.12), 0.35)
 	var flame := MF._make_mat(Color(1.0, 0.72, 0.30), 0.0, 1.0, Color(1.0, 0.55, 0.16), 5.0)
 	var wax_mesh := CylinderMesh.new()
@@ -455,9 +471,13 @@ static func reset(visual_root: Node) -> void:
 	if beard == null:
 		return
 	var rest: Array[Transform3D] = beard.get_meta("rest_xforms")
-	for i: int in (beard.get_meta("severed") as Dictionary).keys():
-		beard.multimesh.set_instance_transform(i, rest[i])
-	(beard.get_meta("severed") as Dictionary).clear()
+	var severed: Dictionary = beard.get_meta("severed")
+	for i in range(rest.size()):
+		if severed.has(i):
+			beard.multimesh.set_instance_transform(i, rest[i])
+		var custom := beard.multimesh.get_instance_custom_data(i)
+		beard.multimesh.set_instance_custom_data(i, Color(custom.r, 0.5, 0.5, 0.5))
+	severed.clear()
 
 
 ## Phase look for strand materials and cloth. 1 = frost, 2 = coal, 3 = burning.

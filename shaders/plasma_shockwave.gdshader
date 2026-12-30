@@ -3,8 +3,10 @@ render_mode blend_add, depth_draw_never, cull_disabled, unshaded;
 
 uniform vec4 plasma_color : source_color = vec4(1.0, 0.52, 0.16, 1.0);
 uniform vec4 core_color : source_color = vec4(1.0, 0.92, 0.72, 1.0);
+uniform vec4 frost_color : source_color = vec4(0.42, 0.78, 0.90, 1.0);
 uniform float intensity : hint_range(0.0, 4.0) = 1.65;
 uniform float opacity : hint_range(0.0, 1.0) = 0.68;
+uniform float frost_strength : hint_range(0.0, 1.0) = 0.78;
 uniform float progress : hint_range(0.0, 1.0) = 0.0;
 uniform int mode : hint_range(0, 1) = 0; // 0=radial flat disc ring, 1=fresnel dome shell
 
@@ -29,6 +31,7 @@ void fragment() {
 	float fade = pow(1.0 - clamp(progress, 0.0, 1.0), 1.45);
 	float alpha = 0.0;
 	float core_mask = 0.0;
+	float ice_facet = 0.0;
 
 	if (mode == 0) {
 		// Feathered plasma shockwave ring on PlaneMesh (UV 0..1 -> radial disc)
@@ -52,11 +55,15 @@ void fragment() {
 		float ndv = clamp(abs(dot(normalize(NORMAL), normalize(VIEW))), 0.0, 1.0);
 		float fresnel = pow(1.0 - ndv, 3.2);
 		float n_sh = noise2(UV * vec2(8.0, 6.0) + vec2(TIME * 0.8, -TIME * 1.9));
+		ice_facet = smoothstep(0.34, 0.82, n_sh);
 		core_mask = pow(1.0 - ndv, 5.2);
-		alpha = fresnel * (0.55 + 0.45 * n_sh) * fade * opacity;
+		alpha = fresnel * (0.52 + 0.38 * n_sh + 0.10 * ice_facet) * fade * opacity;
 	}
 
 	vec3 col = mix(plasma_color.rgb, core_color.rgb, clamp(core_mask * 0.72, 0.0, 1.0));
+	if (mode == 1) {
+		col = mix(col, frost_color.rgb * (0.82 + 0.24 * ice_facet), frost_strength);
+	}
 	// Additive layers stack, so keep each one below clipping.
 	ALBEDO = col * intensity * 0.32;
 	ALPHA = clamp(alpha * COLOR.a, 0.0, 1.0);
