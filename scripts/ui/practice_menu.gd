@@ -66,8 +66,8 @@ func _build_ui() -> void:
 	_panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	_panel.offset_left = -388
 	_panel.offset_right = -28
-	_panel.offset_top = -384
-	_panel.offset_bottom = 368
+	_panel.offset_top = -428
+	_panel.offset_bottom = 428
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 
 	var panel_style := _make_box(COL_BG, COL_GOLD, 1, 3)
@@ -118,6 +118,8 @@ func _build_ui() -> void:
 	_add_action_button(vbox, "Skip to Phase 1 (100% Frost)", "force_phase_1", Color(0.55, 0.88, 1.0, 0.85))
 	_add_action_button(vbox, "Skip to Phase 2 (65% Blazing Coal)", "force_phase_2", Color(1.0, 0.54, 0.22, 0.85))
 	_add_action_button(vbox, "Skip to Phase 3 (30% Judgement)", "force_phase_3", Color(0.95, 0.26, 0.30, 0.85))
+	_add_action_button(vbox, "Act II: Perchten Pack (Stage 1)", "force_krampus_1", Color(0.96, 0.48, 0.16, 0.85))
+	_add_action_button(vbox, "Act II: Krampus 1v1 & Watchers", "force_krampus_3", Color(0.90, 0.20, 0.36, 0.85))
 	_add_action_button(vbox, "Trigger Boss Posture Break", "break_boss_posture", COL_GOLD_BRIGHT)
 	_add_action_button(vbox, "Refill HP & Flasks", "heal_full", Color(0.45, 0.86, 0.56, 0.85))
 	_add_action_button(vbox, "Reset Full Encounter", "reset_fight", COL_GOLD)
@@ -135,6 +137,9 @@ func _build_ui() -> void:
 		["Phase 2 Cutscene", "replay_phase_2"],
 		["Phase 3 Eclipse", "replay_phase_3"],
 		["Dawn Ending", "replay_ending"],
+		["Krampus Usurp", "replay_krampus_intro"],
+		["Helpers Watch", "replay_krampus_duel"],
+		["Chains Broken", "replay_krampus_ending"],
 	]:
 		var cb := Button.new()
 		cb.text = str(pair[0])

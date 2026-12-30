@@ -9,14 +9,16 @@ const ARENA_LIMIT := 22.0
 var _director: CutsceneDirector
 var _player: Node3D
 var _boss: Node3D
+var _krampus: Node3D
 var _hud: CanvasLayer
 var _story: StoryOverlay
 var _seen: Dictionary = {}
 
 
-func setup(player: Node3D, boss: Node3D, hud: CanvasLayer) -> void:
+func setup(player: Node3D, boss: Node3D, hud: CanvasLayer, krampus: Node3D = null) -> void:
 	_player = player
 	_boss = boss
+	_krampus = krampus
 	_hud = hud
 	_story = hud.call("get_story")
 	_director = CutsceneDirector.new()
@@ -24,6 +26,10 @@ func setup(player: Node3D, boss: Node3D, hud: CanvasLayer) -> void:
 	add_child(_director)
 	if GameBus.cinematics_enabled:
 		_story.title_dismissed.connect(play_prologue)
+
+
+func set_krampus(krampus: Node3D) -> void:
+	_krampus = krampus
 
 
 func get_director() -> CutsceneDirector:
@@ -52,6 +58,16 @@ func _set_boss_pose(pose: String) -> void:
 func _clear_poses() -> void:
 	_set_player_pose("")
 	_set_boss_pose("")
+	_set_krampus_pose("")
+
+
+func _set_krampus_pose(pose: String) -> void:
+	if is_instance_valid(_krampus) and _krampus.has_method("set_cutscene_pose"):
+		_krampus.call("set_cutscene_pose", pose)
+
+
+func _krampus_pose(pose: String) -> Callable:
+	return func() -> void: _set_krampus_pose(pose)
 
 
 func _line(voice: String, text: String, seconds: float, speaker: String = "") -> Callable:
@@ -88,6 +104,18 @@ func play_replay(id: String, dawn_cb: Callable = Callable()) -> void:
 			play_phase(3)
 		"ending":
 			play_ending(dawn_cb, func() -> void: _clear_poses())
+		"krampus_intro":
+			if is_instance_valid(_krampus):
+				_krampus.call("show_for_cutscene")
+			if is_instance_valid(_boss):
+				_boss.call("enter_chained_state", Vector3(0.0, 0.0, -16.2))
+			play_krampus_intro(func() -> void: _clear_poses())
+		"krampus_duel":
+			if is_instance_valid(_krampus):
+				_krampus.call("show_for_cutscene", Vector3(0.0, 0.0, -3.5))
+			play_krampus_duel(func() -> void: _clear_poses())
+		"krampus_ending":
+			play_krampus_ending(dawn_cb, func() -> void: _clear_poses())
 
 
 # --- Title and prologue -------------------------------------------------------
@@ -328,4 +356,122 @@ func _show_gift(b: Vector3, on_done: Callable) -> void:
 	], finish, finish, true)
 	GameBus.voice_requested.emit("narr_gift")
 	_story.show_gift(_boss.call("get_naughty_list_report"))
+	_story.gift_closed.connect(func() -> void: _director.stop(), CONNECT_ONE_SHOT)
+
+
+# --- Act II: Krampus, Chained Nicholas, Watchers & Epic Unchaining Dawn -------
+
+func play_krampus_intro(on_done: Callable) -> void:
+	var finish := func() -> void:
+		_clear_poses()
+		if on_done.is_valid():
+			on_done.call()
+	_set_boss_pose("chained_throne")
+	_set_krampus_pose("overseer_brood")
+	_set_player_pose("brace_wind")
+	var chain_slam := func() -> void:
+		GameBus.sfx_requested.emit("parry_clang", Vector3(0.0, 1.8, -16.2), 0.72, 2.5)
+		GameBus.sfx_requested.emit("boss_slam", Vector3(0.0, 0.0, -16.2), 0.80, 1.5)
+		GameBus.vfx_requested.emit("posture_break", Vector3(0.0, 1.8, -16.2), Vector3.UP, 1.3)
+		_director.shake(0.55)
+		_director.flash(Color(1.0, 0.30, 0.12, 0.44), 0.35)
+	var summon_pack := func() -> void:
+		_set_krampus_pose("command_pack")
+		GameBus.sfx_requested.emit("sleigh_bells", Vector3(0.0, 1.5, -13.6), 0.65, 2.5)
+		GameBus.vfx_requested.emit("phase2_burst", Vector3(0.0, 1.5, -13.6), Vector3.UP, 1.5)
+		_director.shake(0.65)
+		GameBus.banner_requested.emit("boss_intro", "PERCHTEN OF KRAMPUS", "HERALDS OF BIRCH & BELL")
+	_director.play([
+		{"dur": 2.8, "from": Vector3(4.2, 1.3, -10.5), "via": Vector3(1.8, 1.5, -11.4), "to": Vector3(-2.6, 1.2, -11.8),
+			"look": Vector3(0.0, 1.5, -16.2), "fov": 44.0, "focus": 5.8, "dof_amount": 0.14,
+			"events": [[0.65, chain_slam]]},
+		{"dur": 4.8, "from": Vector3(-4.2, 1.6, -7.8), "via": Vector3(-2.4, 2.3, -8.5), "to": Vector3(2.2, 2.1, -8.2),
+			"look": Vector3(0.0, 2.4, -13.6), "fov": 46.0, "fov_to": 40.0,
+			"focus": 7.4, "dof_amount": 0.13,
+			"events": [[0.2, _line("krampus_usurp_1", "Enough mercy, brother. Give me the ledger... and take the chains.", 4.4, "KRAMPUS")]]},
+		{"dur": 4.0, "from": Vector3(2.0, 1.3, -13.0), "to": Vector3(1.3, 1.5, -13.6),
+			"look": Vector3(0.0, 1.6, -16.2), "fov": 38.0, "focus": 3.4, "dof_amount": 0.18,
+			"events": [[0.2, _line("santa_chained", "Run, little cinder... my brother does not forgive.", 3.6, "SAINT NICHOLAS")]]},
+		{"dur": 4.9, "from": Vector3(0.0, 3.8, -5.8), "via": Vector3(3.2, 3.2, -4.6), "to": Vector3(-3.0, 2.8, -4.0),
+			"look": Vector3(0.0, 2.0, -13.6), "fov": 50.0, "roll": -2.5, "roll_to": 0.0,
+			"events": [
+				[0.15, _line("krampus_usurp_2", "Ring the bells, my little Perchten. Drag this knight into the basket.", 4.5, "KRAMPUS")],
+				[1.2, summon_pack]]},
+	], finish, finish)
+
+
+func play_krampus_duel(on_done: Callable) -> void:
+	var finish := func() -> void:
+		_clear_poses()
+		if on_done.is_valid():
+			on_done.call()
+	_set_krampus_pose("command_watch")
+	_set_player_pose("ready_greatsword")
+	var banner := func() -> void:
+		GameBus.banner_requested.emit("boss_intro", "KRAMPUS", "LORD OF CHAINS & BIRCH")
+	_director.play([
+		{"dur": 3.6, "from": Vector3(5.2, 1.4, 3.8), "via": Vector3(1.8, 2.6, 5.2), "to": Vector3(-4.8, 2.2, 3.2),
+			"look": Vector3(0.0, 2.2, -3.5), "fov": 44.0, "roll": 2.5, "roll_to": 0.0,
+			"events": [
+				[0.15, _line("krampus_spectate_order", "Back! To the walls, all of you! Watch how the old horn breaks bone!", 4.4, "KRAMPUS")],
+				[0.4, func() -> void:
+					GameBus.sfx_requested.emit("phase_roar", Vector3(0, 1.5, -3.5), 0.78, 2.5)
+					_director.shake(0.72)
+					_director.flash(Color(1.0, 0.25, 0.08, 0.48), 0.36)]]},
+		{"dur": 3.4, "from": Vector3(0.0, 11.5, 14.5), "via": Vector3(9.5, 9.2, 8.2), "to": Vector3(1.8, 2.4, 6.2),
+			"look": Vector3(0.0, 1.4, -3.5), "fov": 56.0, "fov_to": 48.0,
+			"events": [[0.4, banner]]},
+	], finish, func() -> void:
+		banner.call()
+		finish.call())
+
+
+func play_krampus_ending(dawn: Callable, on_done: Callable) -> void:
+	var release := func() -> void:
+		if dawn.is_valid():
+			dawn.call()
+		GameBus.banner_requested.emit("victory", "CHAINS OF THE LONGEST NIGHT SHATTERED", "DAWN RETURNS TO SAINT NICHOLAS")
+	var shatter := func() -> void:
+		if is_instance_valid(_boss) and _boss.has_method("break_chains_for_dawn"):
+			_boss.call("break_chains_for_dawn")
+		_set_boss_pose("freed_kneel")
+		_director.shake(0.70)
+		_director.flash(Color(1.0, 0.90, 0.64, 0.56), 0.50)
+	_set_krampus_pose("death_kneel")
+	_set_boss_pose("chained_throne")
+	_set_player_pose("watch_dawn")
+	_director.play([
+		{"dur": 4.4, "from": Vector3(4.5, 1.5, 2.2), "via": Vector3(2.8, 1.8, 1.4), "to": Vector3(-2.6, 1.4, 2.0),
+			"look": Vector3(0.0, 1.5, -3.5), "fov": 44.0,
+			"events": [[0.2, _line("krampus_death", "The chains... are broken... brother...", 3.9, "KRAMPUS")]]},
+		{"dur": 3.4, "from": Vector3(2.6, 1.4, -12.2), "via": Vector3(0.0, 1.8, -11.4), "to": Vector3(-2.6, 1.5, -12.0),
+			"look": Vector3(0.0, 1.8, -16.2), "fov": 42.0,
+			"events": [[0.55, shatter]]},
+		{"dur": 5.8, "from": Vector3(-2.2, 1.6, -12.0), "to": Vector3(1.6, 2.1, -11.6),
+			"look": Vector3(0.0, 2.2, -16.2), "fov": 42.0, "fov_to": 38.0,
+			"events": [
+				[0.1, _boss_pose("freed_stand")],
+				[0.2, _line("santa_freed_dawn", "Thirty winters in his iron shadow... Thank you, little knight. Look... the sun.", 5.4, "SAINT NICHOLAS")]]},
+		{"dur": 5.6, "from": Vector3(0.8, 2.8, -6.5), "via": Vector3(4.2, 5.8, 2.0), "to": Vector3(-1.5, 8.8, 9.5),
+			"look": Vector3(0.0, 2.0, -16.2), "look_to": Vector3(0.0, 10.5, -28.0), "fov": 48.0, "fov_to": 54.0,
+			"events": [
+				[0.25, release],
+				[0.25, func() -> void: _director.flash(Color(1.0, 0.88, 0.62, 0.36), 0.85)]]},
+	], _show_gift_freed.bind(on_done), release)
+
+
+func _show_gift_freed(on_done: Callable) -> void:
+	_hud.call("clear_banner")
+	var finish := func() -> void:
+		_clear_poses()
+		if on_done.is_valid():
+			on_done.call()
+	_director.play([
+		{"dur": 24.0, "from": Vector3(5.5, 3.2, -6.5), "via": Vector3(0.0, 3.6, -5.0), "to": Vector3(-5.5, 3.4, -6.5),
+			"look": Vector3(0.0, 2.0, -16.2), "fov": 46.0},
+	], finish, finish, true)
+	GameBus.voice_requested.emit("narr_gift")
+	var report: Dictionary = _boss.call("get_naughty_list_report")
+	report["freed_nicholas"] = true
+	_story.show_gift(report)
 	_story.gift_closed.connect(func() -> void: _director.stop(), CONNECT_ONE_SHOT)

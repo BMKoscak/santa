@@ -283,6 +283,8 @@ func advance_gift() -> void:
 	for e: Dictionary in entries.slice(maxi(0, entries.size() - 8)):
 		rows.append(_label(e["text"], _italic, 17, Color(0.80, 0.84, 0.86) if e["nice"] else Color(0.86, 0.50, 0.46)))
 	rows.append(_label("%s   ·   %d of %d habits" % [report["verdict"], entries.size(), int(report["habit_count"])], _tracked, 16, GOLD))
+	if bool(report.get("freed_nicholas", false)):
+		rows.append(_label("Beneath the ribbon, a broken iron link from Krampus's chain, still cold.", _italic, 18, Color(0.96, 0.82, 0.56)))
 	rows.append(_label("[Space]  Merry Christmas", _serif, 18, Color(0.85, 0.82, 0.74)))
 	_set_gift_rows(rows)
 

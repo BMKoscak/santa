@@ -2,7 +2,7 @@
 
 # Saint Nicholas, Lord of Ash & Frost
 
-**A free 3D souls-like boss fight against Santa Claus, built in Godot 4.8 with Blender 5.3 assets.**
+**A free two-act 3D souls-like boss fight against Santa Claus and his brother Krampus, built in Godot 4.8.**
 
 He knows what you did. He wrote it down.
 
@@ -24,6 +24,7 @@ He knows what you did. He wrote it down.
   <a href="#trailer">Trailer</a> ·
   <a href="#what-is-this">About</a> ·
   <a href="#meet-your-boss">The Boss</a> ·
+  <a href="#act-ii-his-brother-krampus">Act II: Krampus</a> ·
   <a href="#cinematics-and-story-acts">Cutscenes</a> ·
   <a href="#he-really-does-keep-a-list">His List</a> ·
   <a href="#how-to-play">Download &amp; Build</a> ·
@@ -53,12 +54,12 @@ On the longest night of the year, the bells did not ring. You are a very small k
 
 **Saint Nicholas, Lord of Ash & Frost** is a free dark fantasy Christmas action game built around one hard third-person boss fight, in the tradition of Dark Souls, Elden Ring and Sekiro. Roll, parry, break his posture, and try not to drink in front of him. He hates that.
 
-- **One boss, three phases, twelve attacks.** Frost first, then fire, then paperwork.
+- **Two bosses, six phases, twenty-three attacks.** Frost first, then fire, then paperwork, then his brother.
 - **A gothic cathedral courtyard built to break.** Pillars shatter, icicles fall, light strings snap, braziers go out and the snow keeps your footprints.
 - **Playable with one hand.** Left or right, on the keyboard alone, with the mouse untouched.
 - **You can cut his beard.** Lock by lock, across 420 severable locks. He notices.
-- **Six voiced in-engine cutscenes.** Curved camera shots, dynamic depth of field, handheld impact shake and a separate musical score for each phase.
-- **Hybrid procedural and Blender 5.3 pipeline.** Eight sculpted and procedural `.glb` hero assets sit on articulated GDScript spring rigs, paired with 21 custom shaders and PBR texture sets.
+- **Nine voiced in-engine cutscenes.** Curved camera shots, dynamic depth of field, handheld impact shake and a separate musical score for each phase and act.
+- **Hybrid procedural, Hyper3D and Blender 5.3 pipeline.** Thirteen `.glb` hero assets sit on articulated GDScript spring rigs, paired with 21 custom shaders and PBR texture sets.
 
 <img src="docs/bonfire-sanctuary.jpg" alt="Pilgrim Knight kneeling at the coiled bonfire sword sanctuary outside the gargoyle-guarded gothic cathedral gatehouse at night" width="100%">
 
@@ -119,9 +120,62 @@ Attacks marked **Unblockable** flash a red cross warning above Santa and break t
 
 <img src="docs/divider.svg" width="100%" alt="">
 
+## Act II: His brother Krampus
+
+Saint Nicholas falls, and you think you won. His brother disagrees.
+
+**Krampus, Lord of Chains & Birch** steps out of the dark apse, locks Saint Nicholas in four glowing iron chains before the sleigh-throne, and sends his horned **Perchten helpers** after you with birch-switch cleavers and wicker baskets. Break the pack, and Krampus orders them back to the courtyard walls to watch while you fight him alone.
+
+| Stage | Title | What to expect |
+|:---:|:---|:---|
+| 1 | **Perchten of Krampus** | Four horned bell-fiends hunt in coordinated pairs while Krampus watches from the dais |
+| 2 | **Iron-Bell Vanguard** | The pack rallies in ember fury while Krampus lashes chain lanes across the snow |
+| 3 | **Krampus, Lord of Chains & Birch** | Krampus orders his helpers back to the courtyard walls to watch while you fight him alone |
+
+<table>
+<tr>
+<td width="50%"><img src="docs/krampus-chained-nicholas.jpg" alt="Act II of Saint Nicholas: Krampus standing beside his horned Perchten helpers in front of Saint Nicholas chained between two glowing iron shackle pillars at the sleigh-throne"></td>
+<td width="50%"><img src="docs/krampus-watchers-duel.jpg" alt="Stage 3 finale: the Pilgrim Knight facing Krampus one-on-one over the glowing Naughty List courtyard while Perchten helpers watch from the perimeter walls beneath a crimson clock"></td>
+</tr>
+<tr>
+<td align="center"><em>Family dinner is going well.</em></td>
+<td align="center"><em>His helpers take seats by the wall. You do not get a seat.</em></td>
+</tr>
+</table>
+
+<details>
+<summary><strong>All 8 Krampus duel attacks &amp; Perchten pack moves</strong></summary>
+
+<br>
+
+**Krampus (Stage 3 1v1 Duel)** — triggers a **Hellbell Enrage** at 50% HP, accelerating cooldowns and igniting his scythe-hook and horns.
+
+| Attack ID | Defense | Behaviour |
+|:---|:---|:---|
+| `punisher_double_reap` | Parry / Roll | Two wide scythe-hook sweeps advancing across the snow |
+| `birch_frenzy_combo` | Parry / Roll | Three-hit rapid combination ending on a heavy cross-hook |
+| `iron_chain_lash` | Parry / Side-roll | 16 m linear iron chain lash sweeping a narrow warning lane |
+| `alpine_horn_gore_charge` | Parry / Side-roll | 20 m bull charge straight through the courtyard |
+| `flask_punish_hook` | Parry / Side-roll | Fast punishing lunge triggered if you drink in front of him |
+| `cloven_thunder_stomp` | Unblockable (Roll) | 6.6 m cinder shockwave stomp cheered by the watching helpers |
+| `hellbell_toll_nova` | Unblockable (Roll) | 7.8 m expanding bell-toll blast heralding the Longest Night |
+| `basket_snatch_leap` | Unblockable (Roll) | High-arc slam onto your position shaking the perimeter ring |
+
+**Perchten Helpers (Stages 1 &amp; 2)** — up to 2 attack concurrently while the others orbit rattling cowbells.
+
+| Attack ID | Defense | Behaviour |
+|:---|:---|:---|
+| `birch_lunge_slash` | Parry / Roll | Single lunging cleaver cut preceded by a gold glint |
+| `double_switch_flurry` | Parry / Roll | Vanguard two-hit combo with iron-bound birch rods |
+| `basket_bell_slam` | Unblockable (Move) | Leaping bell slam with a crimson impact telegraph |
+
+</details>
+
+<img src="docs/divider.svg" width="100%" alt="">
+
 ## Cinematics and story acts
 
-Six choreographed in-engine cutscenes frame the fight from the bonfire to sunrise. Each scene runs through a custom `CutsceneDirector` using quadratic Bezier camera tracks, Dutch-angle rolls, handheld impact shake, screen flashes, antique-gold letterbox bars, tracked speaker captions and depth-of-field rack focus.
+Nine choreographed in-engine cutscenes carry the saga from the bonfire through Krampus's usurpation to the breaking of the chains at sunrise. Each scene runs through a custom `CutsceneDirector` using quadratic Bezier camera tracks, Dutch-angle rolls, handheld impact shake, screen flashes, antique-gold letterbox bars, tracked speaker captions and depth-of-field rack focus.
 
 <img src="docs/cutscene-dawn.jpg" alt="Golden winter dawn ending cutscene: warm arctic sunrise breaking across the snow-covered gothic cathedral courtyard as the aurora fades" width="100%">
 
@@ -135,7 +189,10 @@ Six choreographed in-engine cutscenes frame the fight from the bonfire to sunris
 | III | **Warlord of Blazing Coal** | Slow-motion impact cut with furnace roar, amber flash and heavy camera shake at 65% HP |
 | IV | **Midnight Clock &amp; Blood Eclipse** | High-angle drop over the rose clock, sleigh bells, crimson judgement pillars and eclipse lighting at 30% HP |
 | Defeat | **Fallen in the Snow** | Brief 2.9 s sweeping shot with Santa's verdict before resetting |
-| Ending | **Golden Winter Dawn** | Kneeling farewell, crane pull-back into the breaking sunrise, and presentation of your ending gift |
+| Ending (Act I) | **Golden Winter Dawn** | Kneeling farewell, crane pull-back into the breaking sunrise (replayable in theater) |
+| V | **The Brother's Chains** | Four-shot usurpation: chains lock Saint Nicholas down, Krampus steps out and summons the Perchten pack |
+| VI | **To the Walls** | Krampus vaults into center snow and orders his helpers to step back and watch the 1v1 duel |
+| True Ending | **Chains Shattered at Dawn** | Watching helpers flee, Nicholas's shackles explode, he rises free, and sunrise breaks over the cathedral |
 
 You can replay any major cutscene at any time from the **Cinematics Theater** inside the Practice Menu (<kbd>F1</kbd>).
 
@@ -240,24 +297,26 @@ Additional accessibility options in the same menu:
 ## For developers
 
 ```text
-assets/models       8 Blender 5.3 sculpted & procedural .glb hero assets
+assets/models       13 Blender 5.3 & Hyper3D Rodin .glb hero assets
 assets/textures     PBR character texture sets + Poly Haven CC0 world maps
-scripts/boss        Santa AI, 12 attacks, 3 phases, posture, coal meteors
-scripts/cinematic   Bezier CutsceneDirector and 6 choreographed story acts
+scripts/boss        Santa & Krampus AI, 23 attacks, Perchten helpers, spectator ring
+scripts/cinematic   Bezier CutsceneDirector and 9 choreographed story acts
 scripts/player      Pilgrim Knight controller, parry, dodge roll & cloak physics
-scripts/visuals     Hybrid GLB + procedural rig builder, beard & GPU fur systems
+scripts/visuals     Hybrid GLB + procedural rig builder, chains, beard & GPU fur
 scripts/world       Gothic cathedral arena, snow footprints, breakables & dawn sky
 shaders             21 GLSL/Godot shaders (ice, aurora/dawn, fur, trails, decals)
-tests               Headless engine & one-handed combat verification suites
-tools               Blender asset pipeline, PBR texture generator & trailer script
+tests               Headless two-act engine & one-handed combat verification suites
+tools               Blender asset pipelines, PBR texture generator & trailer script
 ```
 
+See [`docs/KRAMPUS_ACT_II_PLAN.md`](docs/KRAMPUS_ACT_II_PLAN.md) for the full Act II architecture spec, voice script, and asset ledger.
+
 <details>
-<summary><strong>Blender 5.3 GLB asset pipeline (8 custom hero models)</strong></summary>
+<summary><strong>3D GLB asset pipeline (13 hero models)</strong></summary>
 
 <br>
 
-Generated headlessly by [`tools/blender_build_assets.py`](tools/blender_build_assets.py) and grafted directly onto articulated Godot pivot bones while preserving severable beard locks and GPU fur shells:
+Generated via [`tools/blender_build_assets.py`](tools/blender_build_assets.py) and [`tools/blender_build_krampus_assets.py`](tools/blender_build_krampus_assets.py) (with normalized Hyper3D Rodin Gen-2.5 character sculpts for Krampus and the Perchten helpers) and grafted onto articulated Godot pivot bones:
 
 | Asset | Role |
 |:---|:---|
@@ -269,6 +328,11 @@ Generated headlessly by [`tools/blender_build_assets.py`](tools/blender_build_as
 | `assets/models/gothic_brazier.glb` | Tripod wrought-iron cathedral braziers lining the combat perimeter |
 | `assets/models/cathedral_gargoyle.glb` | Weathered stone horned gargoyles perched along the gatehouse and twin towers |
 | `assets/models/coiled_hearth_sword.glb` | Helical coiled sword planted inside the bonfire sanctuary |
+| `assets/models/krampus_boss.glb` | Krampus towering horned goat-demon hero sculpt (Hyper3D Rodin Gen-2.5, normalized in Blender 5.3) |
+| `assets/models/krampus_helper.glb` | Horned Perchten bell-fiend minion sculpt with wicker basket (Hyper3D Rodin Gen-2.5, normalized in Blender 5.3) |
+| `assets/models/krampus_chain_hook.glb` | *Alpine Punisher Scythe-Hook &amp; Iron Birch Staff* with ember rings and hanging `BellPivot` |
+| `assets/models/helper_birch_cleaver.glb` | Iron-bound birch-switch cleaver wielded by Perchten helpers |
+| `assets/models/binding_shackle_pillar.glb` | Gothic iron torture stake with glowing binding ring used to chain Saint Nicholas |
 
 </details>
 
@@ -325,6 +389,7 @@ Nothing. He had a family.
 ## Credits
 
 - Built with [Godot Engine](https://godotengine.org) and [Blender](https://www.blender.org), with code written with the help of [Claude Code](https://claude.com/claude-code).
+- Krampus and Perchten helper character meshes were generated with [Hyper3D Rodin](https://hyper3d.ai) and normalized in Blender 5.3.
 - Stone, snow, metal and leather textures, the statue, the chandelier and the cliff rocks are CC0 assets from [Poly Haven](https://polyhaven.com).
 - Music, voices and sound effects were generated with [ElevenLabs](https://elevenlabs.io).
 

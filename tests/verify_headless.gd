@@ -13,6 +13,11 @@ const EXPECTED_GLBS := [
 	"res://assets/models/gothic_brazier.glb",
 	"res://assets/models/cathedral_gargoyle.glb",
 	"res://assets/models/coiled_hearth_sword.glb",
+	"res://assets/models/krampus_boss.glb",
+	"res://assets/models/krampus_helper.glb",
+	"res://assets/models/krampus_chain_hook.glb",
+	"res://assets/models/helper_birch_cleaver.glb",
+	"res://assets/models/binding_shackle_pillar.glb",
 ]
 
 const REQUIRED_SYSTEMS := [
@@ -23,6 +28,7 @@ const REQUIRED_SYSTEMS := [
 	"PlayerController",
 	"CameraRig",
 	"SantaBoss",
+	"KrampusBoss",
 	"SoulsHud",
 	"PracticeMenu",
 	"PauseMenu",
@@ -179,6 +185,7 @@ func _run_all() -> void:
 	await _check_encounter_flow()
 	await _check_player_combat()
 	await _check_boss_and_arena()
+	await _check_act_two_krampus()
 
 	# Clean state before exiting
 	Engine.time_scale = 1.0
@@ -713,6 +720,98 @@ func _check_boss_and_arena() -> void:
 		boss.call("take_hit", _make_hit(remaining + 500.0, 200.0, boss.global_position, Vector3(0, 0, -1), player, false, true, true, "physical"))
 		defeated = await _await_until(func(): return str(_game_bus.get("encounter_state")) == "BOSS_DEFEATED", 2.0, 2)
 	_check(defeated, "Driving boss HP to 0 triggers BOSS_DEFEATED", "state=%s hp=%.1f" % [str(_game_bus.get("encounter_state")), float(boss.call("get_hp"))])
+
+
+func _check_act_two_krampus() -> void:
+	print("--- 7. Act II: Krampus, Chained Nicholas & Watching Helpers ---")
+	for v_id: String in [
+		"krampus_usurp_1",
+		"krampus_usurp_2",
+		"krampus_helpers_taunt",
+		"krampus_spectate_order",
+		"krampus_enrage",
+		"krampus_death",
+		"santa_chained",
+		"santa_freed_dawn",
+	]:
+		var vp := "res://assets/audio/voice/" + v_id + ".ogg"
+		_check(ResourceLoader.exists(vp), "Act II voice loaded: " + v_id)
+
+	var boss := _find_system("SantaBoss", "santa_boss.gd") as Node3D
+	var krampus := _find_system("KrampusBoss", "krampus_boss.gd") as Node3D
+	var player := _find_system("PlayerController", "player_controller.gd") as Node3D
+	if not _check(boss != null and krampus != null and player != null, "Act II systems available"):
+		return
+
+	# Check MusicConductor tracks
+	var audio := _find_system("AudioManager", "audio_manager.gd")
+	var conductor := audio.find_child("MusicConductor", true, false) if audio != null else null
+	if conductor != null and conductor.has_method("get_stream"):
+		_check(conductor.call("get_stream", "KRAMPUS_PACK") != null, "MusicConductor has KRAMPUS_PACK")
+		_check(conductor.call("get_stream", "KRAMPUS_DUEL") != null, "MusicConductor has KRAMPUS_DUEL")
+
+	# Full reset then enable Act II and defeat Saint Nicholas
+	_game_bus.emit_signal("practice_command_requested", "reset_fight")
+	await _await_frames(4)
+	_game_bus.set("act_two_enabled", true)
+	_game_bus.set("practice_freeze_boss_ai", true)
+	_game_bus.set("practice_god_mode", true)
+
+	_game_bus.emit_signal("practice_command_requested", "force_phase_3")
+	await _await_real_seconds(2.6)
+	var remaining := float(boss.call("get_hp"))
+	boss.call("take_hit", _make_hit(remaining + 500.0, 200.0, boss.global_position, Vector3(0, 0, -1), player, false, true, true, "physical"))
+	await _await_frames(8)
+
+	_check(bool(boss.call("is_chained")), "Nicholas enters chained state on Act I defeat")
+	_check(not boss.is_in_group("boss"), "Chained Nicholas removed from 'boss' group")
+	_check(int(krampus.call("get_stage")) == 1, "Krampus enters Stage 1 (Perchten Pack)", "stage=%d" % int(krampus.call("get_stage")))
+
+	var helpers: Array = krampus.call("get_helpers")
+	_check(helpers.size() == 4, "Krampus spawned 4 Perchten Helpers", "count=%d" % helpers.size())
+	var active_in_group := 0
+	for h in helpers:
+		if is_instance_valid(h) and h.is_in_group("boss"):
+			active_in_group += 1
+	_check(active_in_group == 4, "All 4 Helpers join 'boss' group in Stage 1", "in_group=%d" % active_in_group)
+
+	# Transition to Stage 3 (Helpers retreat & watch 1v1 duel)
+	_game_bus.emit_signal("practice_command_requested", "force_krampus_3")
+	await _await_frames(6)
+	_check(int(krampus.call("get_stage")) == 3, "Krampus enters Stage 3 (1v1 Duel)", "stage=%d" % int(krampus.call("get_stage")))
+	_check(krampus.is_in_group("boss"), "Krampus joins 'boss' group in Stage 3")
+	_check(bool(krampus.call("are_helpers_spectating")), "All 4 Helpers switch to spectator mode in Stage 3")
+	var helpers_out_of_boss_group := true
+	var helpers_on_perimeter := true
+	for h in helpers:
+		if h.is_in_group("boss"):
+			helpers_out_of_boss_group = false
+		if Vector2(h.global_position.x, h.global_position.z).length() < 15.0:
+			helpers_on_perimeter = false
+	_check(helpers_out_of_boss_group, "Spectating Helpers removed from 'boss' group")
+	_check(helpers_on_perimeter, "Spectating Helpers positioned on arena perimeter (>= 15m)")
+
+	# Posture break & riposte on Krampus
+	krampus.call("force_posture_break")
+	await _await_frames(2)
+	_check(bool(krampus.call("can_be_riposted")), "Krampus can be riposted after posture break")
+	var k_before := float(krampus.call("get_hp"))
+	krampus.call("execute_riposte", 360.0)
+	await _await_frames(2)
+	_check(float(krampus.call("get_hp")) < k_before, "Riposte damages Krampus", "before=%.1f after=%.1f" % [k_before, float(krampus.call("get_hp"))])
+
+	# Defeat Krampus -> Nicholas chains shatter -> BOSS_DEFEATED
+	var k_rem := float(krampus.call("get_hp"))
+	krampus.call("take_hit", _make_hit(k_rem + 500.0, 200.0, krampus.global_position, Vector3(0, 0, -1), player, false, true, true, "physical"))
+	var won := await _await_until(func(): return str(_game_bus.get("encounter_state")) == "BOSS_DEFEATED", 2.0, 2)
+	_check(won, "Defeating Krampus reaches BOSS_DEFEATED", str(_game_bus.get("encounter_state")))
+	_check(not bool(boss.call("is_chained")), "Defeating Krampus shatters Nicholas's chains")
+
+	# Clean reset back to Act I
+	_game_bus.set("act_two_enabled", false)
+	_game_bus.emit_signal("practice_command_requested", "reset_fight")
+	await _await_frames(4)
+	_check(boss.is_in_group("boss"), "Full reset restores Nicholas to 'boss' group")
 
 
 func _finish() -> void:

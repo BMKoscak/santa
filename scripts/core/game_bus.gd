@@ -14,10 +14,15 @@ var practice_menu_open: bool = false
 var cinematic_active: bool = false
 # Title screen and cutscenes. Off under a --script test harness and in headless runs.
 var cinematics_enabled: bool = true
+# Act II (Krampus, Chained Nicholas & Perchten Helpers) after defeating Saint Nicholas.
+# Always true in normal play; off under legacy --script harnesses unless explicitly enabled.
+var act_two_enabled: bool = true
 
 
 func _ready() -> void:
-	cinematics_enabled = DisplayServer.get_name() != "headless" and get_tree().get_script() == null
+	var has_script_runner := get_tree().get_script() != null
+	cinematics_enabled = DisplayServer.get_name() != "headless" and not has_script_runner
+	act_two_enabled = not has_script_runner
 
 
 func is_input_locked() -> bool:

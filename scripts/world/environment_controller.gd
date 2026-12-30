@@ -96,6 +96,30 @@ const PHASE_PRESETS: Dictionary = {
 		"halo_color": Color(1.0, 0.12, 0.16, 0.64),
 		"core_alpha": 0.98,
 	},
+	4: {
+		"sky_state": 2.0,
+		"sky_top": Color(0.05, 0.015, 0.065),
+		"sky_horizon": Color(0.34, 0.075, 0.16),
+		"ground_horizon": Color(0.16, 0.04, 0.09),
+		"ground_bottom": Color(0.03, 0.015, 0.03),
+		"ambient_energy": 0.42,
+		"moon_color": Color(1.0, 0.48, 0.42),
+		"moon_energy": 1.05,
+		"fill_color": Color(0.48, 0.30, 0.68),
+		"fill_energy": 0.56,
+		"godray_color": Color(1.0, 0.22, 0.08),
+		"godray_energy": 5.5,
+		"fog_color": Color(0.065, 0.018, 0.042),
+		"fog_density": 0.0072,
+		"vol_fog_albedo": Color(0.48, 0.20, 0.30),
+		"vol_fog_density": 0.0085,
+		"glow_bloom": 0.055,
+		"glow_intensity": 0.90,
+		"disc_color": Color(1.0, 0.24, 0.14),
+		"disc_emission": 3.8,
+		"halo_color": Color(1.0, 0.16, 0.28, 0.72),
+		"core_alpha": 1.0,
+	},
 }
 
 
@@ -117,7 +141,7 @@ func get_current_phase() -> int:
 
 
 func set_phase(phase: int, instant: bool = false) -> void:
-	var target_phase: int = clampi(phase, 1, 3)
+	var target_phase: int = clampi(phase, 1, 4)
 	_current_phase = target_phase
 	var p: Dictionary = PHASE_PRESETS[target_phase]
 

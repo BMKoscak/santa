@@ -1804,3 +1804,42 @@ static func get_severed_beard_count(visual_root: Node3D) -> int:
 
 static func reset_santa_beard(visual_root: Node3D) -> void:
 	SantaSculptor.reset(visual_root)
+
+
+# ---------------------------------------------------------------------------
+# Act II: Krampus, Perchten Helpers & Shackle Chains
+# ---------------------------------------------------------------------------
+static func build_krampus_visual() -> Node3D:
+	var root := Node3D.new()
+	root.name = "KrampusVisual"
+	root.set_meta("entity_role", "krampus")
+	var body_pivot := Node3D.new()
+	body_pivot.name = "BodyPivot"
+	root.add_child(body_pivot)
+	KrampusSculptor.build_krampus(body_pivot)
+	root.set_meta("using_glb_body", bool(body_pivot.get_meta("using_glb_body", false)))
+	return root
+
+
+static func build_krampus_helper_visual(variant_idx: int = 0) -> Node3D:
+	var root := Node3D.new()
+	root.name = "KrampusHelperVisual_%d" % variant_idx
+	root.set_meta("entity_role", "krampus_helper")
+	var body_pivot := Node3D.new()
+	body_pivot.name = "BodyPivot"
+	root.add_child(body_pivot)
+	KrampusSculptor.build_helper(body_pivot, variant_idx)
+	root.set_meta("using_glb_body", bool(body_pivot.get_meta("using_glb_body", false)))
+	return root
+
+
+static func apply_krampus_enrage_visuals(visual_root: Node3D, enraged: bool) -> void:
+	KrampusSculptor.set_enrage_visuals(visual_root, enraged)
+
+
+static func set_helper_vanguard_visuals(visual_root: Node3D, active: bool) -> void:
+	KrampusSculptor.set_helper_vanguard(visual_root, active)
+
+
+static func build_shackle_chains_rig() -> Node3D:
+	return KrampusSculptor.build_shackle_chains_rig()

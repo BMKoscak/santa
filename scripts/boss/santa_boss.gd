@@ -116,6 +116,8 @@ var _attack_counter: int = 0
 var _heal_punish_queued: bool = false
 var _heal_punish_cooldown: float = 0.0
 var _cutscene_pose: String = ""
+var _chained: bool = false
+var _chains_rig: Node3D = null
 
 # Current attack deterministic runner
 var _current_attack: String = ""
@@ -411,6 +413,10 @@ func reset_boss() -> void:
 	global_position = DORMANT_POS
 	velocity = Vector3.ZERO
 	rotation = Vector3(0.0, PI, 0.0) # Facing +Z toward bridge
+	_chained = false
+	_clear_chains_rig()
+	if not is_in_group("boss"):
+		add_to_group("boss")
 
 	collision_layer = CombatTypes.LAYER_BOSS
 	if _hurtbox != null:
@@ -661,10 +667,83 @@ func _physics_process(delta: float) -> void:
 	_update_procedural_pose(delta)
 
 
+func is_chained() -> bool:
+	return _chained
+
+
+## Act II: Kneels Saint Nicholas at the Sleigh-Throne, bound by 4 glowing iron chains.
+func enter_chained_state(throne_pos: Vector3) -> void:
+	_clear_active_hazards()
+	_chained = true
+	is_dead = true
+	is_active = false
+	is_staggered = false
+	hp = 0.0
+	_state = State.DEAD
+	_state_time = 2.0
+	global_position = throne_pos
+	rotation = Vector3(0.0, PI, 0.0) # Face +Z toward arena center
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	if _hurtbox != null:
+		_hurtbox.collision_layer = 0
+		_hurtbox.monitorable = false
+	if is_in_group("boss"):
+		remove_from_group("boss")
+	_set_trail_state(false, _get_phase_trail_color(phase), 0.0)
+	_set_glint(0.0, Color.WHITE)
+	if _aura_light != null:
+		_aura_light.light_energy = 0.4
+		_aura_light.light_color = Color(0.55, 0.78, 1.0)
+	if _chains_rig == null:
+		_chains_rig = ModelFactory.build_shackle_chains_rig()
+		add_child(_chains_rig)
+	_chains_rig.visible = true
+	for c in _chains_rig.get_children():
+		if bool(c.get_meta("chain_span", false)):
+			c.visible = true
+
+
+## Act II Finale: Shatters Krampus's iron chains so Nicholas rises free into the dawn.
+func break_chains_for_dawn() -> void:
+	if not _chained and _chains_rig == null:
+		return
+	_chained = false
+	var burst_at := global_position + Vector3(0.0, 1.9, 0.0)
+	GameBus.vfx_requested.emit("posture_break", burst_at, Vector3.UP, 1.55)
+	GameBus.vfx_requested.emit("parry_flash", burst_at + Vector3(-0.7, 0.0, 0.2), Vector3.LEFT, 1.35)
+	GameBus.vfx_requested.emit("parry_flash", burst_at + Vector3(0.7, 0.0, 0.2), Vector3.RIGHT, 1.35)
+	GameBus.sfx_requested.emit("ice_shatter", burst_at, 0.78, 2.5)
+	GameBus.sfx_requested.emit("parry_clang", burst_at, 0.72, 2.0)
+	if _chains_rig != null:
+		for c in _chains_rig.get_children():
+			if bool(c.get_meta("chain_span", false)):
+				c.visible = false
+	if _aura_light != null:
+		_aura_light.light_color = Color(1.0, 0.84, 0.52)
+		_aura_light.light_energy = 2.4
+
+
+func _clear_chains_rig() -> void:
+	if _chains_rig != null and is_instance_valid(_chains_rig):
+		_chains_rig.queue_free()
+	_chains_rig = null
+
+
 func _apply_cutscene_pose() -> bool:
+	var b := sin(_idle_clock * 1.8) * 0.04
+	if _chained and (not GameBus.cinematic_active or _cutscene_pose.is_empty()):
+		_pose_lerp_speed = 5.0
+		_target_body_pos = _rest_body_pos + Vector3(0.0, -0.96, 0.0)
+		_target_body_rot = Vector3(-0.24, 0.0, 0.02 * sin(_idle_clock * 1.1))
+		_target_torso_rot = _rest_torso_rot + Vector3(-0.30 + b, 0.0, 0.0)
+		_target_head_rot = _rest_head_rot + Vector3(-0.22 + b * 0.5, 0.08 * sin(_idle_clock * 0.6), 0.06)
+		_target_rarm_rot = _rest_rarm_rot + Vector3(0.55, -0.20, 0.92)
+		_target_larm_rot = _rest_larm_rot + Vector3(0.55, 0.20, -0.92)
+		_target_weapon_rot = _rest_weapon_rot + Vector3(-0.55, 0.0, 0.40)
+		return true
 	if not GameBus.cinematic_active or _cutscene_pose.is_empty():
 		return false
-	var b := sin(_idle_clock * 1.8) * 0.04
 	_pose_lerp_speed = 6.2
 	match _cutscene_pose:
 		"throne_brood":
@@ -716,6 +795,30 @@ func _apply_cutscene_pose() -> bool:
 			_target_rarm_rot = _rest_rarm_rot + Vector3(0.72, 0.0, 0.52)
 			_target_larm_rot = _rest_larm_rot + Vector3(0.64, 0.0, -0.48)
 			_target_weapon_rot = _rest_weapon_rot + Vector3(-0.38, 0.0, 0.26)
+		"chained_throne":
+			_target_body_pos = _rest_body_pos + Vector3(0.0, -0.96, 0.0)
+			_target_body_rot = Vector3(-0.24, 0.0, 0.0)
+			_target_torso_rot = _rest_torso_rot + Vector3(-0.28 + b, 0.0, 0.0)
+			_target_head_rot = _rest_head_rot + Vector3(0.10 + b * 0.5, 0.0, 0.0)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(0.58, -0.22, 0.96)
+			_target_larm_rot = _rest_larm_rot + Vector3(0.58, 0.22, -0.96)
+			_target_weapon_rot = _rest_weapon_rot + Vector3(-0.55, 0.0, 0.42)
+		"freed_kneel":
+			_target_body_pos = _rest_body_pos + Vector3(0.0, -0.72, 0.0)
+			_target_body_rot = Vector3(-0.14, 0.0, 0.0)
+			_target_torso_rot = _rest_torso_rot + Vector3(-0.12 + b, 0.0, 0.0)
+			_target_head_rot = _rest_head_rot + Vector3(0.26, 0.0, 0.0)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(0.24, 0.0, 0.26)
+			_target_larm_rot = _rest_larm_rot + Vector3(0.24, 0.0, -0.26)
+			_target_weapon_rot = _rest_weapon_rot
+		"freed_stand":
+			_target_body_pos = _rest_body_pos
+			_target_body_rot = Vector3.ZERO
+			_target_torso_rot = _rest_torso_rot + Vector3(b * 0.5, 0.0, 0.0)
+			_target_head_rot = _rest_head_rot + Vector3(0.20, 0.0, 0.0)
+			_target_rarm_rot = _rest_rarm_rot + Vector3(0.18, 0.0, 0.16)
+			_target_larm_rot = _rest_larm_rot + Vector3(0.16, 0.0, -0.16)
+			_target_weapon_rot = _rest_weapon_rot
 		_:
 			return false
 	return true

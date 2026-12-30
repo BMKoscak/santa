@@ -195,6 +195,10 @@ func _update_follow_and_lock(delta: float) -> void:
 
 	if is_instance_valid(_lock_target):
 		var boss_chest := _lock_target.global_position + Vector3(0.0, 2.35, 0.0)
+		if _lock_target.has_method("get_lock_on_point"):
+			var custom_pt: Variant = _lock_target.call("get_lock_on_point")
+			if custom_pt is Vector3:
+				boss_chest = custom_pt
 		var to_boss := boss_chest - player_anchor
 		var horiz := Vector2(to_boss.x, to_boss.z)
 		var dist := horiz.length()

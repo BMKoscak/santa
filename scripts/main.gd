@@ -13,11 +13,14 @@ var audio_manager: Node = null
 var player: Node3D = null
 var camera_rig: Node3D = null
 var boss: Node3D = null
+var krampus: Node3D = null
 var souls_hud: CanvasLayer = null
 var practice_menu: CanvasLayer = null
 var cutscenes: Node = null
 var pause_menu: CanvasLayer = null
 
+var _current_act: int = 1
+var _act_two_checkpoint: bool = false
 var _intro_token: int = 0
 var _respawn_token: int = 0
 var _hitbox_refresh_timer: float = 0.0
@@ -68,12 +71,26 @@ func _instantiate_subsystems() -> void:
 		boss.global_position = CombatTypes.BOSS_SPAWN_POS
 		boss.rotation = Vector3(0.0, PI, 0.0)
 
+	krampus = _spawn_script("res://scripts/boss/krampus_boss.gd", "KrampusBoss") as Node3D
+	if krampus != null:
+		krampus.global_position = Vector3(0.0, 0.0, -13.6)
+		krampus.rotation = Vector3(0.0, PI, 0.0)
+
 	souls_hud = _spawn_script("res://scripts/ui/souls_hud.gd", "SoulsHud") as CanvasLayer
 	practice_menu = _spawn_script("res://scripts/ui/practice_menu.gd", "PracticeMenu") as CanvasLayer
 	cutscenes = CUTSCENES.new()
 	cutscenes.name = "Cutscenes"
 	add_child(cutscenes)
-	cutscenes.call("setup", player, boss, souls_hud)
+	cutscenes.call("setup", player, boss, souls_hud, krampus)
+	if krampus != null and krampus.has_method("set_duel_cutscene_callback"):
+		krampus.call("set_duel_cutscene_callback", func(done_cb: Callable) -> void:
+			if cutscenes.call("wants", "krampus_duel"):
+				cutscenes.call("play_krampus_duel", done_cb)
+			else:
+				GameBus.banner_requested.emit("boss_intro", "KRAMPUS", "LORD OF CHAINS & BIRCH")
+				if done_cb.is_valid():
+					done_cb.call()
+		)
 	pause_menu = PAUSE_MENU.new()
 	pause_menu.name = "PauseMenu"
 	add_child(pause_menu)
@@ -149,6 +166,16 @@ func _on_fog_gate_traversed() -> void:
 	if camera_rig != null and camera_rig.has_method("set_camera_angles"):
 		camera_rig.call("set_camera_angles", 0.0, -0.18)
 
+	# Act II checkpoint resume if player died fighting Krampus or his helpers
+	if _act_two_checkpoint and krampus != null:
+		_current_act = 2
+		_set_environment_phase(4, false)
+		if boss != null and boss.has_method("enter_chained_state"):
+			boss.call("enter_chained_state", Vector3(0.0, 0.0, -16.2))
+		GameBus.set_encounter_state("FIGHTING")
+		krampus.call("activate_stage", 1, player, false)
+		return
+
 	if boss != null and GameBus.encounter_state != "BOSS_INTRO":
 		if boss.has_method("get_hp") and float(boss.call("get_hp")) <= 0.0 and boss.has_method("reset_boss"):
 			boss.call("reset_boss")
@@ -186,8 +213,12 @@ func _on_bonfire_rested() -> void:
 	if GameBus.encounter_state not in ["FIGHTING", "BOSS_INTRO"]:
 		_reset_pillars()
 		if GameBus.encounter_state == "BOSS_DEFEATED":
+			_current_act = 1
+			_act_two_checkpoint = false
 			if boss != null and boss.has_method("reset_boss"):
 				boss.call("reset_boss")
+			if krampus != null and krampus.has_method("reset_krampus"):
+				krampus.call("reset_krampus")
 			_set_arena_phase_visuals(1)
 			_set_environment_phase(1, true)
 			_set_fog_gate_locked(false)
@@ -228,14 +259,65 @@ func _on_boss_defeated(_boss_pos: Vector3) -> void:
 	_respawn_token += 1
 	_clear_lock_on()
 
+	# Act I -> Act II twist: Krampus usurps his brother and chains Saint Nicholas!
+	if _current_act == 1 and GameBus.act_two_enabled and krampus != null:
+		_start_krampus_act()
+		return
+
+	var was_act_two := (_current_act == 2)
+	_act_two_checkpoint = false
 	GameBus.set_encounter_state("BOSS_DEFEATED")
 	GameBus.music_state_requested.emit("VICTORY")
 	_set_fog_gate_locked(false)
+
+	if was_act_two:
+		if boss != null and boss.has_method("break_chains_for_dawn"):
+			boss.call("break_chains_for_dawn")
+		if cutscenes.call("wants", "krampus_ending"):
+			cutscenes.call("play_krampus_ending", _bring_dawn, _show_rematch_prompt)
+			return
+		_bring_dawn()
+		GameBus.banner_requested.emit("victory", "CHAINS OF THE LONGEST NIGHT SHATTERED", "DAWN RETURNS TO SAINT NICHOLAS")
+		_show_rematch_prompt()
+		return
+
 	if cutscenes.call("wants", "ending"):
 		cutscenes.call("play_ending", _bring_dawn, _show_rematch_prompt)
 		return
 	GameBus.banner_requested.emit("victory", "LORD OF ASH & FROST FELLED", "THE LONG WINTER BREAKS")
 	_show_rematch_prompt()
+
+
+func _start_krampus_act() -> void:
+	_current_act = 2
+	_act_two_checkpoint = true
+	var my_token: int = _intro_token
+	_set_fog_gate_locked(true)
+	_set_environment_phase(4, false)
+	if player != null and player.has_method("get_state_name"):
+		var cur_flasks := int(player.get("flasks"))
+		var max_fl := int(player.get("max_flasks"))
+		if cur_flasks < max_fl:
+			player.set("flasks", mini(max_fl, cur_flasks + 2))
+			player.set("_stats_dirty", true)
+	if boss != null and boss.has_method("enter_chained_state"):
+		boss.call("enter_chained_state", Vector3(0.0, 0.0, -16.2))
+	if krampus != null and krampus.has_method("show_for_cutscene"):
+		krampus.call("show_for_cutscene", Vector3(0.0, 0.0, -13.6))
+
+	GameBus.set_encounter_state("BOSS_INTRO")
+	if cutscenes.call("wants", "krampus_intro"):
+		cutscenes.call("play_krampus_intro", func() -> void:
+			if my_token != _intro_token:
+				return
+			GameBus.set_encounter_state("FIGHTING")
+			if krampus != null:
+				krampus.call("activate_stage", 1, player, false)
+		)
+		return
+	GameBus.set_encounter_state("FIGHTING")
+	if krampus != null:
+		krampus.call("activate_stage", 1, player, false)
 
 
 func _bring_dawn() -> void:
@@ -275,11 +357,21 @@ func _reset_to_bonfire() -> void:
 		camera_rig.call("set_camera_angles", 0.0, -0.18)
 
 	_set_fog_gate_locked(false)
-	if boss != null and boss.has_method("reset_boss"):
-		boss.call("reset_boss")
+	if _act_two_checkpoint:
+		if boss != null and boss.has_method("enter_chained_state"):
+			boss.call("enter_chained_state", Vector3(0.0, 0.0, -16.2))
+		if krampus != null and krampus.has_method("reset_krampus"):
+			krampus.call("reset_krampus")
+		_set_environment_phase(4, true)
+	else:
+		_current_act = 1
+		if boss != null and boss.has_method("reset_boss"):
+			boss.call("reset_boss")
+		if krampus != null and krampus.has_method("reset_krampus"):
+			krampus.call("reset_krampus")
+		_set_arena_phase_visuals(1)
+		_set_environment_phase(1, true)
 	_reset_pillars()
-	_set_arena_phase_visuals(1)
-	_set_environment_phase(1, true)
 
 	GameBus.set_encounter_state("BONFIRE")
 	GameBus.music_state_requested.emit("AMBIENT")
@@ -333,6 +425,8 @@ func _on_practice_setting_changed(setting_name: String, enabled: bool) -> void:
 func _on_practice_command_requested(command: String) -> void:
 	match command:
 		"reset_fight":
+			_current_act = 1
+			_act_two_checkpoint = false
 			_reset_to_bonfire()
 		"teleport_arena":
 			_teleport_to_arena()
@@ -342,8 +436,14 @@ func _on_practice_command_requested(command: String) -> void:
 			_force_boss_phase(2)
 		"force_phase_3":
 			_force_boss_phase(3)
+		"force_krampus_1":
+			_force_krampus_stage(1)
+		"force_krampus_3":
+			_force_krampus_stage(3)
 		"break_boss_posture":
-			if boss != null and boss.has_method("force_posture_break"):
+			if _current_act == 2 and krampus != null and krampus.has_method("force_posture_break"):
+				krampus.call("force_posture_break")
+			elif boss != null and boss.has_method("force_posture_break"):
 				boss.call("force_posture_break")
 		"heal_full":
 			if player != null and player.has_method("refill_all"):
@@ -358,6 +458,30 @@ func _on_practice_command_requested(command: String) -> void:
 			cutscenes.call("play_replay", "phase_3")
 		"replay_ending":
 			cutscenes.call("play_replay", "ending", _bring_dawn)
+		"replay_krampus_intro":
+			cutscenes.call("play_replay", "krampus_intro")
+		"replay_krampus_duel":
+			cutscenes.call("play_replay", "krampus_duel")
+		"replay_krampus_ending":
+			cutscenes.call("play_replay", "krampus_ending", _bring_dawn)
+
+
+func _force_krampus_stage(stage_num: int) -> void:
+	_intro_token += 1
+	_respawn_token += 1
+	_current_act = 2
+	_act_two_checkpoint = true
+	_set_fog_gate_locked(true)
+	_set_environment_phase(4, false)
+	if player != null:
+		_move_node_flat(player, CombatTypes.ARENA_ENTRY_POS, 0.0)
+	if camera_rig != null and camera_rig.has_method("set_camera_angles"):
+		camera_rig.call("set_camera_angles", 0.0, -0.18)
+	if boss != null and boss.has_method("enter_chained_state"):
+		boss.call("enter_chained_state", Vector3(0.0, 0.0, -16.2))
+	if krampus != null:
+		krampus.call("activate_stage", clampi(stage_num, 1, 3), player, true)
+	GameBus.set_encounter_state("FIGHTING")
 
 
 func _force_boss_phase(phase: int) -> void:
@@ -539,6 +663,10 @@ func get_player() -> Node3D:
 
 func get_boss() -> Node3D:
 	return boss
+
+
+func get_krampus() -> Node3D:
+	return krampus
 
 
 func get_arena() -> Node3D:

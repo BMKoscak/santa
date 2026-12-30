@@ -14,6 +14,8 @@ const ALL_STATES: Array[String] = [
 	"PHASE_1",
 	"PHASE_2",
 	"PHASE_3",
+	"KRAMPUS_PACK",
+	"KRAMPUS_DUEL",
 	"VICTORY",
 	"DEATH",
 	"INTRO",
@@ -56,6 +58,8 @@ func _ensure_streams() -> void:
 	_streams["PHASE_1"] = _load_track("PHASE_1", _build_phase_1_loop)
 	_streams["PHASE_2"] = _load_track("PHASE_2", _build_phase_2_loop)
 	_streams["PHASE_3"] = _load_track("PHASE_3", _build_phase_3_loop)
+	_streams["KRAMPUS_PACK"] = _load_track("KRAMPUS_PACK", _build_krampus_pack_loop)
+	_streams["KRAMPUS_DUEL"] = _load_track("KRAMPUS_DUEL", _build_krampus_duel_loop)
 	_streams["VICTORY"] = _load_track("VICTORY", _build_victory_stinger)
 	_streams["DEATH"] = _load_track("DEATH", _build_death_stinger)
 	_streams["INTRO"] = _load_track("INTRO", func() -> AudioStream: return _streams["AMBIENT"])
@@ -356,3 +360,51 @@ func _build_death_stinger() -> AudioStreamWAV:
 	ProceduralSynth.add_tone_sweep(buf, 0.0, 2.4, 92.0, 46.0, 0.32, 2.1, MIX_RATE)
 	ProceduralSynth.apply_comb_reverb(buf, 0.42, 0.74, MIX_RATE)
 	return _finalize_track(buf, false, 0.88, 1.3)
+
+
+## KRAMPUS_PACK (~4.8s seamless loop): Alpine war drums, rattling cowbells, ominous contrabass & dissonant horn stabs.
+func _build_krampus_pack_loop() -> AudioStreamWAV:
+	var dur: float = 4.8
+	var bar_dur: float = 1.2
+	var buf: PackedFloat32Array = ProceduralSynth.make_buffer(dur, MIX_RATE)
+	var bass_prog: Array[int] = [34, 33, 31, 33] # Bb1, A1, G1, A1 (dark Alpine tritone stomp)
+	for bar in range(4):
+		var t0: float = float(bar) * bar_dur
+		var r: int = bass_prog[bar]
+		ProceduralSynth.add_brass_note(buf, t0, 0.45, ProceduralSynth.note_to_hz(r), 0.48, 0.02, 0.14, 0.78, MIX_RATE, true)
+		ProceduralSynth.add_brass_note(buf, t0 + 0.60, 0.50, ProceduralSynth.note_to_hz(r + 6), 0.32, 0.03, 0.14, 0.72, MIX_RATE, true)
+		var step: float = bar_dur / 6.0
+		for beat in range(6):
+			var bt: float = t0 + float(beat) * step
+			var heavy: bool = (beat == 0 or beat == 3)
+			ProceduralSynth.add_timpani(buf, bt, 0.34 if heavy else 0.20, 118.0 if heavy else 152.0, 34.0 if heavy else 50.0, 0.68 if heavy else 0.38, 0.22, 0.72, MIX_RATE, true)
+			ProceduralSynth.add_sleigh_bell_hit(buf, bt + 0.02, 0.24 if heavy else 0.18, 2200.0 + float(beat % 3) * 420.0, 6100 + bar * 31 + beat * 11, MIX_RATE, true)
+		ProceduralSynth.add_string_note(buf, t0, bar_dur * 0.92, ProceduralSynth.note_to_hz(r + 12), 0.26, 0.03, 0.10, 0.01, 0.65, MIX_RATE, true)
+	ProceduralSynth.apply_comb_reverb(buf, 0.30, 0.60, MIX_RATE, true)
+	return _finalize_track(buf, true, 0.90, 1.45)
+
+
+## KRAMPUS_DUEL (~4.0s seamless loop): Thunderous cathedral organ, double timpani, iron bell tremolo & dark choir.
+func _build_krampus_duel_loop() -> AudioStreamWAV:
+	var dur: float = 4.0
+	var bar_dur: float = 1.0
+	var buf: PackedFloat32Array = ProceduralSynth.make_buffer(dur, MIX_RATE)
+	var bass_prog: Array[int] = [31, 32, 34, 31] # G1, Ab1, Bb1, G1 (relentless Phrygian finale)
+	var choir_top: Array[int] = [67, 68, 70, 66] # G4, Ab4, Bb4, F#4
+	for bar in range(4):
+		var t0: float = float(bar) * bar_dur
+		var r: int = bass_prog[bar]
+		ProceduralSynth.add_organ_note(buf, t0, bar_dur * 0.98, ProceduralSynth.note_to_hz(r + 12), 0.38, 0.02, 0.08, MIX_RATE, true)
+		ProceduralSynth.add_organ_note(buf, t0, bar_dur * 0.98, ProceduralSynth.note_to_hz(r + 19), 0.30, 0.02, 0.08, MIX_RATE, true)
+		ProceduralSynth.add_brass_note(buf, t0, bar_dur * 0.95, ProceduralSynth.note_to_hz(r), 0.50, 0.02, 0.08, 0.92, MIX_RATE, true)
+		ProceduralSynth.add_choir_note(buf, t0, bar_dur * 0.96, ProceduralSynth.note_to_hz(choir_top[bar]), "OH", 0.44, 0.05, 0.14, MIX_RATE, true)
+		ProceduralSynth.add_fm_bell(buf, t0, 1.25, ProceduralSynth.note_to_hz(r + 24), 2.756, 2.5, 0.34, 1.0, 0.42, MIX_RATE, true)
+		var step: float = bar_dur / 8.0
+		for beat in range(8):
+			var bt: float = t0 + float(beat) * step
+			var heavy: bool = (beat % 2 == 0)
+			ProceduralSynth.add_timpani(buf, bt, 0.24 if heavy else 0.14, 126.0 if heavy else 158.0, 32.0 if heavy else 54.0, 0.72 if heavy else 0.40, 0.18, 0.80, MIX_RATE, true)
+			if beat % 2 == 1:
+				ProceduralSynth.add_sleigh_bell_hit(buf, bt, 0.22, 1950.0 + float(beat % 3) * 350.0, 7200 + bar * 19 + beat * 13, MIX_RATE, true)
+	ProceduralSynth.apply_comb_reverb(buf, 0.28, 0.62, MIX_RATE, true)
+	return _finalize_track(buf, true, 0.93, 1.55)
